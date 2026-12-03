@@ -1,0 +1,842 @@
+\documentclass[12pt, a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{geometry}
+\geometry{a4paper, margin=2.5cm}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{bm}
+\usepackage{float}
+\usepackage{ragged2e}
+\usepackage{booktabs, array, tabularx}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, fit, backgrounds}
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{
+    font=small,
+    labelfont=bf,
+    justification=justified,
+    singlelinecheck=true
+}
+
+\setlength{\parindent}{1.25cm}
+\setlength{\parskip}{0.25em}
+\setlength{\headheight}{15pt}
+\linespread{1.15}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize UFCIMG \textbar\ Engenharia Mecatrônica}
+\fancyhead[R]{\footnotesize Robótica Móvel: Relatório Técnico Único}
+\fancyfoot[C]{\footnotesize \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\theoremstyle{plain}
+\newtheorem{proposicao}{Proposição}[section]
+
+\begin{document}
+
+% ==============================================================================
+% CAPA
+% ==============================================================================
+\begin{titlepage}
+    \centering
+    \vspace*{1cm}
+
+    {\large \textbf{UNIVERSIDADE FEDERAL DE CIÊNCIA E INOVAÇÃO DE MINAS GERAIS (UFCIMG)}} \\
+    {\large \textbf{CAMPUS DIVINÓPOLIS}} \\
+    {\large \textbf{ENGENHARIA MECATRÔNICA}} \\
+
+    \vspace{5.2cm}
+
+    {\Large \textbf{TRABALHO FINAL DE ROBÓTICA MÓVEL}} \\
+    \vspace{0.5cm}
+    {\normalsize Controle Não Linear de Trajetória, Navegação em Ambientes Conhecidos e Navegação Autônoma em Ambientes Desconhecidos com LiDAR} \\
+
+    \vspace{5.2cm}
+
+    \textbf{Victorya Tavares Barreto Duarte de Oliveira}\\
+    \textbf{Gabriel Silveira Andrade}
+
+    \vfill
+
+    Divinópolis, MG \\
+    1 de dezembro de 2026
+\end{titlepage}
+
+\setcounter{page}{1}
+
+% ==============================================================================
+% 1. INTRODUÇÃO
+% ==============================================================================
+\section{Introdução}
+
+A navegação autônoma de robôs móveis terrestres depende da articulação coerente entre três camadas fundamentais: o controle de movimento em malha fechada capaz de respeitar restrições não holonômicas, o planejamento global de rotas em representações espaciais previamente construídas e a percepção exteroceptiva em tempo real para reação segura diante de obstáculos desconhecidos \cite{siegwart2011, choset2005}. Quando essas camadas são desenvolvidas de maneira isolada, incompatibilidades entre a geometria das rotas geradas, a cinemática dos atuadores e os limites dos sensores tendem a comprometer o desempenho global do sistema.
+
+Este relatório técnico único documenta o projeto, a implementação computacional e a validação experimental em simulação física de uma arquitetura integrada para um robô móvel de acionamento diferencial (\texttt{rm\_bot}), desenvolvido no ecossistema ROS~2 Jazzy e Gazebo Harmonic. Para manter rigor metodológico e rastreabilidade completa, a mesma plataforma robótica, o mesmo modelo cinemático e a mesma estratégia central de controle por linearização por realimentação de ponto deslocado são preservados ao longo das três etapas do trabalho:
+
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Parte I (Controle de trajetória):} derivação, implementação e avaliação do controlador não linear por linearização entrada-saída no ponto deslocado $P_d$ à distância $d = 0{,}15\;\mathrm{m}$ (pacote \texttt{rm\_parte1\_jean}), validado sobre cinco trajetórias analíticas fechadas com variações severas de curvatura e em um ensaio dedicado com condição inicial fora da curva de referência.
+    \item \textbf{Parte II (Navegação em ambientes conhecidos):} reconstrução de um mapa de ocupação bidimensional via mapeamento simultâneo (SLAM) com LiDAR de alcance $2{,}0\;\mathrm{m}$, inflação morfológica no espaço de configurações ($C$-Space) e comparação quantitativa entre os planejadores em grade $A^*$ (vizinhança~8) e Wavefront (vizinhança~4) em uma missão de dez pontos de interesse, com seguimento das rotas executado pelo controlador da Parte~I (pacote \texttt{rm\_parte2\_jean}).
+    \item \textbf{Parte III (Navegação em ambientes desconhecidos):} desenvolvimento de um sistema autônomo sem mapa prévio baseado no tratamento explícito do LiDAR de $2{,}0\;\mathrm{m}$ como nuvem de pontos (\texttt{PointCloud2}), filtragem de leituras inválidas e \textit{outliers}, agrupamento euclidiano em \textit{clusters}, avaliação polar de corredores livres e contorno reativo inspirado em \textit{TangentBug}, integrado à inversão cinemática $M(\theta)^{-1}$ da Parte~I e avaliado em três ensaios distintos, incluindo escape de uma armadilha côncava em formato de U (pacote \texttt{rm\_parte3\_jean}).
+\end{enumerate}
+
+O documento está organizado conforme uma estrutura integrada que evita repetições desnecessárias. A Seção~\ref{sec:robo} caracteriza o robô, os sensores, o ambiente de simulação e a arquitetura geral da solução. A Seção~\ref{sec:fundamentacao} apresenta a fundamentação matemática comum às três etapas. As Seções~\ref{sec:parte1}, \ref{sec:parte2} e \ref{sec:parte3} detalham, respectivamente, a implementação, os experimentos, os resultados e a discussão crítica das Partes~I, II e III, preservando de forma explícita a distinção entre previsões do modelo matemático ideal e medições observadas na simulação física. Por fim, a Seção~\ref{sec:conclusoes} sintetiza as conclusões integradas, as limitações verificadas e as perspectivas de aprimoramento, seguida das referências bibliográficas e do Apêndice~\ref{ap:parametros} com os parâmetros consolidados, registros audiovisuais e instruções de reprodução.
+
+% ==============================================================================
+% 2. ROBÔ E AMBIENTE DE SIMULAÇÃO
+% ==============================================================================
+\section{Robô e Ambiente de Simulação}\label{sec:robo}
+
+\subsection{Plataforma Robótica \texorpdfstring{\texttt{rm\_bot}}{rm\_bot} e Sensores Embarcados}
+
+Todas as simulações foram conduzidas sobre o modelo físico \texttt{rm\_bot}, um robô móvel terrestre de tração diferencial composto por duas rodas motrizes independentes no eixo traseiro e dois apoios esféricos dianteiros (\textit{casters}) de baixo atrito. O modelo mecânico foi descrito em URDF/Xacro (\texttt{rm\_bot\_lidar2m.urdf.xacro} e \texttt{rm\_bot.gazebo.xacro}), incorporando geometrias de colisão, tensores de inércia realistas, atrito pneu-solo e dinâmica de atuação via \textit{plugin} nativo \texttt{gz-sim-diff-drive-system}.
+
+A Tabela~\ref{tab:robo_specs} resume os parâmetros físicos, cinemáticos e sensoriais da plataforma mantidos constantes em todas as etapas do trabalho.
+
+\begin{table}[H]
+\centering
+\caption{Especificações físicas, cinemáticas e sensoriais da plataforma simulada \texttt{rm\_bot}.}
+\label{tab:robo_specs}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{@{}p{2.35cm}p{5.15cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Categoria} & \textbf{Parâmetro} & \textbf{Valor / Configuração} \\
+\midrule
+Geometria & Raio das rodas motrizes ($r$) & $0{,}03446\;\mathrm{m}$ \\
+          & Distância entre rodas ($L$) & $0{,}18360\;\mathrm{m}$ \\
+          & Envelope do chassi (base) & $0{,}230 \times 0{,}150\;\mathrm{m}$ \\
+          & Altura de \texttt{base\_link} & $0{,}0486\;\mathrm{m}$ acima do solo \\
+\midrule
+Inércia e Física & Massa do chassi (\texttt{base\_link}) & $1{,}50\;\mathrm{kg}$ \\
+                 & Massa de cada roda motriz & $0{,}12\;\mathrm{kg}$ (massa total $1{,}74\;\mathrm{kg}$) \\
+                 & Inércias ($I_{xx}, I_{yy}, I_{zz}$) & $(2{,}82;\; 6{,}62;\; 9{,}43)\times 10^{-3}\;\mathrm{kg\cdot m^2}$ \\
+                 & Atrito rodas / \textit{casters} & $\mu_1 = \mu_2 = 1{,}00$ / $\mu_1 = \mu_2 = 0{,}01$ \\
+                 & Aceleração máx. (\texttt{DiffDrive}) & $a_{\max} = 1{,}5\;\mathrm{m/s^2}$, $\alpha_{\max} = 3{,}0\;\mathrm{rad/s^2}$ \\
+\midrule
+LiDAR 2D & Tipo / tópico ROS~2 & \texttt{gpu\_lidar} em \texttt{/scan} (\texttt{LaserScan}) \\
+         & Campo de visão e amostragem & $360^\circ$ ($[-\pi, \pi]$), $360$ feixes ($1^\circ$/feixe) \\
+         & Faixa e resolução linear & $[0{,}12;\; 2{,}00]\;\mathrm{m}$, resolução $0{,}01\;\mathrm{m}$ \\
+         & Taxa e montagem (\texttt{base\_link}) & $12\;\mathrm{Hz}$, $(+0{,}0081;\; 0;\; +0{,}1125)\;\mathrm{m}$ \\
+\midrule
+Ultrassons & Arranjo (3 sensores) & Frontal ($0^\circ$), esquerdo ($+45^\circ$), direito ($-45^\circ$) \\
+           & Abertura, faixa e taxa & Cone $14{,}9^\circ$ ($9$ raios), $[0{,}02;\; 1{,}50]\;\mathrm{m}$, $10\;\mathrm{Hz}$ \\
+\midrule
+Odometria e Contato & Odometria (\texttt{/odom}) & $50\;\mathrm{Hz}$, \texttt{odom} $\to$ \texttt{base\_footprint} \\
+                    & Colisão (\texttt{/rm\_bot/contacts}) & $20\;\mathrm{Hz}$ em todas as paredes e obstáculos \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Um aspecto relevante da plataforma é o alcance propositalmente restrito do LiDAR ($2{,}0\;\mathrm{m}$ em arenas de $10 \times 10\;\mathrm{m}$). Essa restrição confere realismo às Partes~II e III: na Parte~II, obriga o robô a executar uma varredura exploratória estruturada para reconstruir o mapa completo antes do planejamento; na Parte~III, impede que o navegador enxergue de longe as extremidades de obstáculos extensos, expondo o algoritmo a oclusões e mínimos locais reais.
+
+\subsection{Ecossistema ROS~2, Gazebo Harmonic e Arquitetura Geral}
+
+O ambiente computacional emprega \textbf{ROS~2 Jazzy Jalisco} integrado ao simulador físico \textbf{Gazebo Harmonic} (passo de integração de $1\;\mathrm{ms}$) por meio da ponte bidirecional \texttt{ros\_gz\_bridge} \cite{macenski2022}. Todos os nós de controle e navegação operam sincronizados ao relógio simulado (\texttt{use\_sim\_time:=true}) com frequência de laço de $50\;\mathrm{Hz}$ ($T_s = 0{,}02\;\mathrm{s}$).
+
+A Figura~\ref{fig:arquitetura} ilustra a arquitetura unificada do projeto, evidenciando como o núcleo físico comum no Gazebo e a ponte ROS~2 alimentam de maneira modular os três pacotes desenvolvidos (\texttt{rm\_parte1\_jean}, \texttt{rm\_parte2\_jean} e \texttt{rm\_parte3\_jean}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    box/.style={rectangle, draw=black, line width=0.7pt, rounded corners=2pt, align=center, font=\footnotesize, minimum height=0.95cm, inner sep=5pt, fill=white},
+    core/.style={box, fill=black!7, line width=0.9pt},
+    part/.style={box, text width=4.35cm, minimum height=3.25cm, fill=black!3},
+    arr/.style={-{Stealth[length=2.1mm]}, line width=0.7pt},
+    darr/.style={{Stealth[length=2.0mm]}-{Stealth[length=2.0mm]}, line width=0.7pt}
+]
+
+\node[core, text width=14.4cm] (gz) {
+    \textbf{Simulador Físico Gazebo Harmonic (Passo $1\;\mathrm{ms}$)}\\[2pt]
+    Modelo \texttt{rm\_bot} (\texttt{DiffDrive}, $r=0{,}0345\;\mathrm{m}$, $L=0{,}1836\;\mathrm{m}$) \textbar\ LiDAR $2{,}0\;\mathrm{m}$ \textbar\ 3 Ultrassons \textbar\ Sensor de Contato
+};
+
+\node[box, below=0.55cm of gz, text width=14.4cm] (bridge) {
+    \textbf{Ponte \texttt{ros\_gz\_bridge} e Árvore TF2 (ROS~2 Jazzy, \texttt{use\_sim\_time=true})}\\[2pt]
+    Sensores: \texttt{/clock}, \texttt{/odom}, \texttt{/scan}, \texttt{/ultrasonic/*/scan}, \texttt{/rm\_bot/contacts} $\;\longleftrightarrow\;$ Comando: \texttt{/cmd\_vel} ($v, \omega$)
+};
+
+\node[part, below=0.65cm of bridge] (p2) {
+    \textbf{Parte II (\texttt{rm\_parte2\_jean})}\\[3pt]
+    SLAM (\texttt{slam\_toolbox})\\
+    Inflação $C$-Space ($0{,}37\;\mathrm{m}$)\\
+    Planejadores $A^*$ e Wavefront\\[2pt]
+    $\downarrow$\\[2pt]
+    \textbf{Controlador $M(\theta)^{-1}$}\\
+    ($d = 0{,}15\;\mathrm{m}$)
+};
+
+\node[part, left=0.32cm of p2] (p1) {
+    \textbf{Parte I (\texttt{rm\_parte1\_jean})}\\[3pt]
+    5 trajetórias analíticas\\
+    + ensaio fora da curva\\
+    ($e_0 = 2{,}85\;\mathrm{m}$)\\[2pt]
+    $\downarrow$\\[2pt]
+    \textbf{Controlador $M(\theta)^{-1}$}\\
+    ($d = 0{,}15\;\mathrm{m}$)
+};
+
+\node[part, right=0.32cm of p2] (p3) {
+    \textbf{Parte III (\texttt{rm\_parte3\_jean})}\\[3pt]
+    Nuvem \texttt{PointCloud2}\\
+    Filtro + \textit{Clustering} BFS\\
+    Corredores + \textit{TangentBug}\\[2pt]
+    $\downarrow$\\[2pt]
+    \textbf{Inversão $M(\theta)^{-1}$}\\
+    ($d = 0{,}15\;\mathrm{m}$)
+};
+
+\node[box, below=0.65cm of p2, text width=14.4cm] (eval) {
+    \textbf{Instrumentação, Telemetria e Registro Experimental}\\[2pt]
+    Orquestradores Python (\texttt{run\_parte\{1,2,3\}\_jean.py}) \textbar\ Playbacks 3D (\texttt{state.tlog}) \textbar\ Métricas JSON/NPZ e Gráficos
+};
+
+\draw[darr] (gz.south) -- (bridge.north);
+\draw[darr] (bridge.south -| p1.north) -- (p1.north);
+\draw[darr] (bridge.south) -- (p2.north);
+\draw[darr] (bridge.south -| p3.north) -- (p3.north);
+\draw[arr] (p1.south) -- (eval.north -| p1.south);
+\draw[arr] (p2.south) -- (eval.north);
+\draw[arr] (p3.south) -- (eval.north -| p3.south);
+
+\end{tikzpicture}
+\caption{Arquitetura integrada ROS~2 Jazzy e Gazebo Harmonic compartilhada pelas três etapas do trabalho.}
+\label{fig:arquitetura}
+\end{figure}
+
+As principais interfaces de software utilizadas nas três etapas estão sintetizadas na Tabela~\ref{tab:interfaces}. Em conformidade com boas práticas de autoria e reprodutibilidade, a origem dos componentes de terceiros fica explicitamente declarada: o middleware ROS~2 Jazzy \cite{macenski2022}, o simulador Gazebo Harmonic com seus \textit{plugins} oficiais (\texttt{DiffDrive}, \texttt{Sensors}, \texttt{Contact}), o pacote \texttt{slam\_toolbox} \cite{macenski2021} empregado na Parte~II e as bibliotecas científicas Python (\texttt{NumPy}, \texttt{Matplotlib}) são ferramentas de código aberto de terceiros. Os arquivos URDF/SDF das arenas, o controlador por linearização por realimentação, os planejadores em grade ($A^*$ e Wavefront), o processador de nuvem de pontos, o navegador reativo sem mapa e os scripts de automação e telemetria foram desenvolvidos pela dupla especificamente para este projeto.
+
+\begin{table}[H]
+\centering
+\caption{Principais tópicos ROS~2 e interfaces de comunicação entre simulação, percepção, planejamento e controle.}
+\label{tab:interfaces}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}p{5.20cm}p{3.95cm}c>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Tópico ROS~2} & \textbf{Tipo de Mensagem} & \textbf{Etapas} & \textbf{Função} \\
+\midrule
+\texttt{/cmd\_vel} & \texttt{geometry\_msgs/Twist} & I, II, III & Comandos $(v, \omega)$ enviados ao \texttt{DiffDrive} \\
+\texttt{/odom} & \texttt{nav\_msgs/Odometry} & I, II, III & Estimação de pose e velocidades do robô \\
+\texttt{/scan} & \texttt{sensor\_msgs/LaserScan} & II, III & Varredura bruta LiDAR 2D ($360$ feixes, $2{,}0\;\mathrm{m}$) \\
+\texttt{/ultrasonic/*/scan} & \texttt{sensor\_msgs/LaserScan} & II, III & Distâncias de proximidade (\texttt{front/left/right}) \\
+\texttt{/rm\_bot/contacts} & \texttt{ros\_gz\_interfaces/Contacts} & I, II, III & Contabilização objetiva de colisões físicas \\
+\texttt{/map}, \texttt{/parte2\_jean/inflated\_map} & \texttt{nav\_msgs/OccupancyGrid} & II & Grade SLAM e mapa inflado no $C$-Space \\
+\texttt{/parte2\_jean/\{astar,wavefront\}\_path} & \texttt{nav\_msgs/Path} & II & Rotas globais geradas pelos dois planejadores \\
+\texttt{/parte3\_jean/cloud\_\{local,world\}} & \texttt{sensor\_msgs/PointCloud2} & III & Nuvem de pontos filtrada e clusterizada \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==============================================================================
+% 3. FUNDAMENTAÇÃO TEÓRICA
+% ==============================================================================
+\section{Fundamentação Teórica}\label{sec:fundamentacao}
+
+\subsection{Modelo Cinemático do Robô Diferencial}
+
+Considere o robô móvel diferencial se deslocando em um plano horizontal, cuja configuração instantânea em relação ao referencial inercial $\{O, X, Y\}$ é dada pelo vetor de pose $\bm{q} = [x,\; y,\; \theta]^\top \in SE(2)$, onde $(x, y)$ representa o ponto médio $C$ do eixo que une as duas rodas motrizes e $\theta$ representa o ângulo de guinada entre o eixo longitudinal do robô e o eixo $X$ global \cite{siegwart2011, lynch2017}.
+
+Sob a hipótese cinemática de rolamento puro sem escorregamento lateral, a velocidade do ponto médio $C$ ao longo do eixo das rodas deve ser nula, o que impõe a restrição não holonômica de Pfaff:
+\begin{equation}\label{eq:pfaff}
+    \dot{x}\operatorname{sen}\theta - \dot{y}\cos\theta = 0.
+\end{equation}
+A partir de \eqref{eq:pfaff}, as velocidades generalizadas do robô são parametrizadas pela velocidade linear $v$ ao longo da direção longitudinal e pela velocidade angular $\omega$ em torno do eixo vertical, obtendo o modelo cinemático do uniciclo:
+\begin{equation}\label{eq:uniciclo}
+    \begin{bmatrix} \dot{x} \\ \dot{y} \\ \dot{\theta} \end{bmatrix}
+    =
+    \begin{bmatrix}
+        \cos\theta & 0 \\
+        \operatorname{sen}\theta & 0 \\
+        0 & 1
+    \end{bmatrix}
+    \begin{bmatrix} v \\ \omega \end{bmatrix}.
+\end{equation}
+Para um veículo diferencial com raio de roda $r$ e separação entre rodas $L$, os comandos $(v, \omega)$ relacionam-se linearmente às velocidades angulares das rodas direita ($\omega_R$) e esquerda ($\omega_L$) segundo \eqref{eq:rodas} \cite{siegwart2011, siciliano2009}:
+\begin{equation}\label{eq:rodas}
+    v = \frac{r}{2}(\omega_R + \omega_L), \quad \omega = \frac{r}{L}(\omega_R - \omega_L)
+    \quad \Longleftrightarrow \quad
+    \omega_R = \frac{2v + \omega L}{2r}, \quad \omega_L = \frac{2v - \omega L}{2r}.
+\end{equation}
+Embora o modelo \eqref{eq:uniciclo} seja controlável no sentido não linear e seu mapeamento para as rodas \eqref{eq:rodas} seja bijetor, o sistema não é linearizável por realimentação estática quando a saída escolhida é o centro do eixo $(x, y)$, pois a matriz de desacoplamento correspondente torna-se singular quando $v = 0$ \cite{dandrea1995, oriolo2002}.
+
+\subsection{Linearização por Realimentação de Ponto Deslocado}
+
+Uma solução clássica, elegante e livre de singularidades para o rastreamento de trajetórias consiste em escolher como saída controlada um ponto $P_d = [x_d,\; y_d]^\top$ deslocado rigidamente à frente do centro do eixo $C$ por uma distância fixa $d > 0$, conforme ilustrado na Figura~\ref{fig:cinematica} \cite{dandrea1995, siciliano2009, spong2006}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=1.02, >=Stealth]
+    % Eixos globais
+    \draw[->, line width=0.8pt] (0,0) -- (7.8,0) node[right, font=\small] {$X$};
+    \draw[->, line width=0.8pt] (0,0) -- (0,4.8) node[above, font=\small] {$Y$};
+    \node[below left, font=\small] at (0,0) {$O$};
+
+    % Centro do robo e angulo theta = 30 deg
+    \coordinate (C) at (3.2, 1.95);
+    \def\ang{30}
+    \def\dlen{1.65}
+
+    % Projecoes de C nos eixos
+    \draw[dashed, black!55] (C) -- (3.2, 0) node[below, font=\footnotesize] {$x$};
+    \draw[dashed, black!55] (C) -- (0, 1.95) node[left, font=\footnotesize] {$y$};
+
+    % Corpo do robo rotacionado
+    \begin{scope}[shift={(C)}, rotate=\ang]
+        % Chassi
+        \draw[fill=black!6, draw=black, line width=0.8pt, rounded corners=2pt] (-0.55,-0.66) rectangle (1.15,0.66);
+        % Rodas esquerda e direita
+        \draw[fill=black!75, draw=black] (-0.30,0.66) rectangle (0.30,0.82);
+        \draw[fill=black!75, draw=black] (-0.30,-0.82) rectangle (0.30,-0.66);
+        % Eixo das rodas
+        \draw[dotted, line width=0.7pt] (0,-0.74) -- (0,0.74);
+        % Cota L bem afastada a esquerda
+        \draw[<->, line width=0.6pt] (-0.86,-0.74) -- (-0.86,0.74) node[midway, left=2pt, font=\footnotesize] {$L$};
+        % Eixos do corpo
+        \draw[->, line width=0.8pt] (0,0) -- (2.15,0) node[below right=1pt, font=\footnotesize] {$x_b$};
+        \draw[->, line width=0.65pt, black!70] (0,0) -- (0,1.35) node[above left, font=\footnotesize] {$y_b$};
+        % Cota d
+        \draw[<->, line width=0.6pt] (0,-0.32) -- (\dlen,-0.32) node[midway, below=1pt, font=\footnotesize] {$d$};
+        % Vetor v
+        \draw[->, line width=1.0pt] (0,0) -- (0.82,0) node[midway, above=1pt, font=\footnotesize] {$v$};
+        % Arco omega
+        \draw[->, line width=0.7pt] (0.34,0.16) arc[start angle=25, end angle=130, radius=0.38] node[above=1pt, font=\footnotesize] {$\omega$};
+    \end{scope}
+
+    % Linha horizontal auxiliar para theta
+    \draw[dashed, black!60] (C) -- ($(C)+(1.55,0)$);
+    \draw[->, line width=0.7pt] ($(C)+(1.15,0)$) arc[start angle=0, end angle=\ang, radius=1.15];
+    \node[font=\footnotesize] at ($(C)+(1.36,0.31)$) {$\theta$};
+
+    % Coordenadas globais de P_d e Referencia P_r
+    \coordinate (Pd) at ($(C)+(\ang:\dlen)$);
+    \coordinate (Pr) at (6.35, 4.05);
+
+    \fill[black] (C) circle (2.2pt);
+    \node[font=\footnotesize, anchor=north west] (clbl) at ($(C)+(0.45,-0.92)$) {$C(x,y)$};
+    \draw[thin, black!65] (clbl.north west) -- ($(C)+(0.05,-0.06)$);
+
+    \fill[black] (Pd) circle (2.6pt) node[below right=2pt, font=\footnotesize] {$P_d(x_d, y_d)$};
+    \draw[fill=white, draw=black, line width=0.9pt] (Pr) circle (2.8pt) node[above right=1pt, font=\footnotesize] {$P_r(x_r, y_r)$};
+
+    % Vetor de erro
+    \draw[->, dashed, line width=0.9pt] (Pd) -- (Pr) node[midway, above left=2pt, font=\footnotesize] {$\bm{e} = [e_x,\; e_y]^\top$};
+
+    % Curva de referencia ilustrativa
+    \draw[line width=0.8pt, black!65] (4.4,4.35) .. controls (5.4,4.30) and (5.95,4.20) .. (Pr) .. controls (6.85,3.70) and (7.25,2.95) .. (7.45,2.10);
+    \node[right, font=\scriptsize, black!75] at (7.28, 2.45) {Trajetória de referência};
+\end{tikzpicture}
+\caption{Geometria do robô diferencial no plano $\{O, X, Y\}$ destacando o centro do eixo $C(x, y)$, o ponto deslocado controlado $P_d(x_d, y_d)$ à distância $d$ e o vetor de erro cartesiano $\bm{e}$ em relação à referência $P_r(x_r, y_r)$.}
+\label{fig:cinematica}
+\end{figure}
+
+As coordenadas cartesianas do ponto deslocado $P_d$ são definidas por:
+\begin{equation}\label{eq:pd_pos}
+    \begin{bmatrix} x_d \\ y_d \end{bmatrix}
+    =
+    \begin{bmatrix} x + d\cos\theta \\ y + d\operatorname{sen}\theta \end{bmatrix}.
+\end{equation}
+Diferenciando \eqref{eq:pd_pos} em relação ao tempo e substituindo a cinemática \eqref{eq:uniciclo}, obtém-se a relação direta entre os comandos físicos $[v,\; \omega]^\top$ e a velocidade cartesiana de $P_d$:
+\begin{equation}\label{eq:pd_dot}
+    \begin{bmatrix} \dot{x}_d \\ \dot{y}_d \end{bmatrix}
+    =
+    \begin{bmatrix}
+        \dot{x} - d\dot{\theta}\operatorname{sen}\theta \\
+        \dot{y} + d\dot{\theta}\cos\theta
+    \end{bmatrix}
+    =
+    \underbrace{
+        \begin{bmatrix}
+            \cos\theta & -d\operatorname{sen}\theta \\
+            \operatorname{sen}\theta & d\cos\theta
+        \end{bmatrix}
+    }_{M(\theta)}
+    \begin{bmatrix} v \\ \omega \end{bmatrix}.
+\end{equation}
+O determinante da matriz de desacoplamento $M(\theta)$ é calculado em \eqref{eq:det_M}:
+\begin{equation}\label{eq:det_M}
+    \det M(\theta) = d\cos^2\theta + d\operatorname{sen}^2\theta = d.
+\end{equation}
+Pela igualdade \eqref{eq:det_M}, sendo $d > 0$ constante, verifica-se que $\det M(\theta) \neq 0$ para todo $\theta \in \mathbb{R}$, o que assegura invertibilidade global e conduz à matriz inversa analítica \eqref{eq:M_inv}:
+\begin{equation}\label{eq:M_inv}
+    M(\theta)^{-1}
+    =
+    \begin{bmatrix}
+        \cos\theta & \operatorname{sen}\theta \\
+        -\dfrac{\operatorname{sen}\theta}{d} & \dfrac{\cos\theta}{d}
+    \end{bmatrix}.
+\end{equation}
+Definindo o vetor de entradas virtuais $\bm{u} = [u_x,\; u_y]^\top \in \mathbb{R}^2$ e aplicando a inversa \eqref{eq:M_inv} para gerar a lei de realimentação linearizante
+\begin{equation}\label{eq:cmd_vw}
+    \begin{bmatrix} v \\ \omega \end{bmatrix}
+    =
+    M(\theta)^{-1}
+    \begin{bmatrix} u_x \\ u_y \end{bmatrix}
+    =
+    \begin{bmatrix}
+        u_x\cos\theta + u_y\operatorname{sen}\theta \\
+        \dfrac{-u_x\operatorname{sen}\theta + u_y\cos\theta}{d}
+    \end{bmatrix},
+\end{equation}
+o sistema não linear \eqref{eq:pd_dot} reduz-se exatamente a dois integradores lineares e desacoplados: $\dot{x}_d = u_x$ e $\dot{y}_d = u_y$. Para rastrear uma trajetória diferenciável de referência $P_r(t) = [x_r(t),\; y_r(t)]^\top$ com erro cartesiano $e_x = x_r - x_d$ e $e_y = y_r - y_d$, projeta-se o controle virtual com termo de antecipação (\textit{feedforward}) e realimentação proporcional:
+\begin{equation}\label{eq:lei_virtual}
+    u_x = \dot{x}_r + k_x(x_r - x_d), \qquad u_y = \dot{y}_r + k_y(y_r - y_d),
+\end{equation}
+com ganhos positivos $k_x > 0$ e $k_y > 0$.
+
+\begin{proposicao}[Estabilidade exponencial global do erro de rastreamento em $P_d$]
+Para o modelo cinemático ideal \eqref{eq:uniciclo} sem saturação de atuadores, a lei de controle dada por \eqref{eq:cmd_vw} e \eqref{eq:lei_virtual} com $d > 0$ e $k_x, k_y > 0$ garante convergência exponencial global do erro $\bm{e}(t) = [e_x(t),\; e_y(t)]^\top$ para a origem.
+\end{proposicao}
+
+\begin{proof}
+Substituindo \eqref{eq:cmd_vw} e \eqref{eq:lei_virtual} em \eqref{eq:pd_dot}, obtém-se $\dot{x}_d = \dot{x}_r + k_x e_x$ e $\dot{y}_d = \dot{y}_r + k_y e_y$. Como $\dot{e}_x = \dot{x}_r - \dot{x}_d$ e $\dot{e}_y = \dot{y}_r - \dot{y}_d$, a dinâmica em malha fechada resulta no sistema linear desacoplado \eqref{eq:din_erro}:
+\begin{equation}\label{eq:din_erro}
+    \dot{e}_x + k_x e_x = 0, \qquad \dot{e}_y + k_y e_y = 0,
+\end{equation}
+cuja solução analítica é $e_x(t) = e_x(0)e^{-k_x t}$ e $e_y(t) = e_y(0)e^{-k_y t}$. Considerando a função candidata de Lyapunov $V(\bm{e}) = \tfrac{1}{2}(e_x^2 + e_y^2) > 0$ para $\bm{e} \neq \bm{0}$, sua derivada temporal ao longo das trajetórias de \eqref{eq:din_erro} satisfaz \eqref{eq:lyap}:
+\begin{equation}\label{eq:lyap}
+    \dot{V}(\bm{e}) = e_x\dot{e}_x + e_y\dot{e}_y = -k_x e_x^2 - k_y e_y^2 \le -2k_{\min} V(\bm{e}),
+\end{equation}
+onde $k_{\min} = \min(k_x, k_y) > 0$. Pela desigualdade diferencial \eqref{eq:lyap}, conclui-se que $\|\bm{e}(t)\|_2 \le \|\bm{e}(0)\|_2 e^{-k_{\min} t} \to 0$ exponencialmente quando $t \to \infty$.
+\end{proof}
+
+Embora a dinâmica externa de $P_d$ seja de ordem dois, o estado completo do robô tem dimensão três, restando uma \textbf{dinâmica interna} de ordem um associada à orientação $\theta$. Quando $\bm{e} = \bm{0}$ sobre uma curva percorrida com velocidade tangencial $v_r(t) = \|\dot{P}_r(t)\|_2 > 0$ e ângulo tangente $\theta_r(t) = \operatorname{atan2}(\dot{y}_r, \dot{x}_r)$, a substituição de $(u_x, u_y) = (\dot{x}_r, \dot{y}_r)$ na segunda linha de \eqref{eq:cmd_vw} conduz à equação diferencial \eqref{eq:din_interna}:
+\begin{equation}\label{eq:din_interna}
+    \dot{\theta} = \frac{v_r(t)}{d}\operatorname{sen}\!\big(\theta_r(t) - \theta\big).
+\end{equation}
+A análise de \eqref{eq:din_interna} demonstra que, para movimento para frente ($v_r > 0$), o equilíbrio $\theta = \theta_r$ é localmente atrativo e a orientação acompanha a tangente da trajetória sem apresentar instabilidade, enquanto o ponto $C$ persegue a curva com afastamento geométrico aproximadamente igual a $d$ \cite{siciliano2009, oriolo2002}.
+
+Na prática, a escolha de $d$ envolve um compromisso estrutural: valores muito pequenos reduzem o deslocamento geométrico entre $P_d$ e $C$, mas amplificam $\omega$ segundo $1/d$ em \eqref{eq:cmd_vw}, acentuando sensibilidade a ruído e saturação; valores excessivamente grandes amortecem $\omega$, porém distanciam o chassi da trajetória de referência. Adicionalmente, para lidar com limites físicos de velocidade ($|v| \le v_{\max}$ e $|\omega| \le \omega_{\max}$) sem distorcer a direção do vetor virtual $\bm{u}$, adota-se o escalonamento proporcional:
+\begin{equation}\label{eq:sat_prop}
+    \sigma = \min\!\left(1,\; \frac{v_{\max}}{|v|},\; \frac{\omega_{\max}}{|\omega|}\right), \qquad (v_{\mathrm{cmd}}, \omega_{\mathrm{cmd}}) = (\sigma v,\; \sigma \omega),
+\end{equation}
+preservando a razão $\omega/v$ (isto é, o raio de curvatura instantâneo) mesmo durante regimes de saturação.
+
+\subsection{Planejamento Global em Grade: \texorpdfstring{$C$-Space, $A^*$}{C-Space, A*} e Wavefront}
+
+Quando um mapa bidimensional de ocupação é conhecido, o espaço de trabalho contínuo é discretizado em uma grade regular de células de lado $\Delta s$. Para tratar o robô como um ponto geométrico durante a busca sem risco de colisão lateral do chassi, constrói-se o espaço de configurações proibido ($C_{\mathrm{obs}}$) mediante dilatação morfológica (soma de Minkowski) de toda célula ocupada por um disco euclidiano de raio de inflação $R_{\mathrm{inf}}$ \cite{choset2005, lynch2017}:
+\begin{equation}\label{eq:cspace}
+    C_{\mathrm{obs}} = \left\{\bm{c} \in \mathcal{G} \;\middle|\; \min_{\bm{o} \in \mathcal{O}} \|\bm{c} - \bm{o}\|_2 \le R_{\mathrm{inf}}\right\}, \qquad C_{\mathrm{livre}} = \mathcal{G} \setminus C_{\mathrm{obs}}.
+\end{equation}
+Complementarmente, aplica-se a transformada discreta de distância \textit{Brushfire} a partir da fronteira de $C_{\mathrm{obs}}$, atribuindo a cada célula livre sua distância discreta ao obstáculo inflado mais próximo para critérios de desempate seguros.
+
+Sobre $C_{\mathrm{livre}}$, comparam-se duas abordagens clássicas de busca em grafos:
+
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Algoritmo $A^*$ em vizinhança 8-conectada \cite{hart1968}:} realiza busca informada mantendo uma fila de prioridade ordenada pela função de avaliação $f(n) = g(n) + h(n)$, onde $g(n)$ é o custo acumulado mínimo desde a célula inicial até $n$ (com passo unitário $1$ em movimentos ortogonais e $\sqrt{2}$ em diagonais, proibindo o corte de quinas ocupadas) e $h(n) = \|n - n_{\mathrm{meta}}\|_2$ é a heurística euclidiana. Como a distância em linha reta nunca superestima o custo real em uma grade 8-conectada, $h(n)$ é admissível e consistente, garantindo que $A^*$ encontre o caminho ótimo na grade enquanto concentra a expansão de nós na direção do objetivo.
+    \item \textbf{Algoritmo Wavefront (NF1) em vizinhança 4-conectada \cite{barraquand1991, choset2005}:} constrói uma função potencial discreta livre de mínimos locais por busca em largura (BFS) a partir da meta, inicializando $W(n_{\mathrm{meta}}) = 0$ e propagando $W(n') = W(n) + 1$ para todo vizinho ortogonal livre ainda não visitado até alcançar a célula inicial. Em seguida, a rota é extraída por descida mais íngreme ($W(n_{k+1}) = W(n_k) - 1$), desempatando células equivalentes pelo maior valor de \textit{Brushfire}. Embora garanta completude e ótima distância na métrica Manhattan ($L_1$), sua expansão não direcionada visita uma fração substancial da arena e gera trajetórias ortogonais com quinas de $90^\circ$.
+\end{itemize}
+
+\subsection{Percepção por Nuvem de Pontos e Navegação Sem Mapa}
+
+Na ausência de mapa prévio, cada varredura do LiDAR fornece $N$ medidas polares $(r_i, \phi_i)$ no referencial do sensor (\texttt{lidar\_link}), com $\phi_i = \phi_{\min} + i\,\Delta\phi$. Após descartar leituras não finitas (\texttt{NaN}, $\infty$) e fora da janela válida $[r_{\min}, r_{\max}]$, projeta-se cada retorno válido para o referencial do corpo do robô (\texttt{base\_link}) considerando o deslocamento longitudinal $x_{\mathrm{lidar}}$ do sensor:
+\begin{equation}\label{eq:proj_lidar}
+    \bm{p}_i^{(b)} =
+    \begin{bmatrix} x_i^{(b)} \\ y_i^{(b)} \end{bmatrix}
+    =
+    \begin{bmatrix}
+        r_i\cos\phi_i + x_{\mathrm{lidar}} \\
+        r_i\operatorname{sen}\phi_i
+    \end{bmatrix}.
+\end{equation}
+Para eliminar ruídos espúrios isolados, retêm-se apenas pontos que possuam ao menos um vizinho dentro de um raio de coerência espacial $r_{\mathrm{out}}$. Em seguida, realiza-se agrupamento euclidiano via busca em largura (BFS) com limiar $\varepsilon$, particionando a nuvem filtrada em \textit{clusters} conexos $C_1, \dots, C_m$ que representam obstáculos distintos no campo de visão. Quando necessário para registro e visualização no referencial global (\texttt{odom}), aplica-se a transformação rígida em $SE(2)$:
+\begin{equation}\label{eq:se2}
+    \bm{p}_i^{(w)}
+    =
+    \begin{bmatrix} x \\ y \end{bmatrix}
+    +
+    \begin{bmatrix}
+        \cos\theta & -\operatorname{sen}\theta \\
+        \operatorname{sen}\theta & \cos\theta
+    \end{bmatrix}
+    \bm{p}_i^{(b)}.
+\end{equation}
+
+Para tomar decisões de movimento localmente sobre essa nuvem de pontos, avalia-se um histograma polar discreto de $M$ direções candidatas $\psi_j \in [-\pi, \pi)$ (conceito correlato ao \textit{Vector Field Histogram} \cite{borenstein1991}). Para cada direção $\psi_j$, projeta-se cada ponto $\bm{p}_i^{(b)}$ em coordenadas longitudinal $s_{ij} = x_i^{(b)}\cos\psi_j + y_i^{(b)}\operatorname{sen}\psi_j$ e transversal $\ell_{ij} = |-x_i^{(b)}\operatorname{sen}\psi_j + y_i^{(b)}\cos\psi_j|$. Todo ponto dentro de um corredor de meia-largura $R_{\mathrm{seg}}$ ($\ell_{ij} < R_{\mathrm{seg}}$ e $s_{ij} > 0$) limita o avanço livre ao longo de $\psi_j$ a:
+\begin{equation}\label{eq:corredor}
+    c(\psi_j) = \min\!\left(\{r_{\max}\} \cup \left\{\max\!\left(0,\; s_{ij} - \sqrt{R_{\mathrm{seg}}^2 - \ell_{ij}^2}\right) \;\middle|\; \ell_{ij} < R_{\mathrm{seg}},\; s_{ij} > -0{,}04\right\}\right).
+\end{equation}
+Combinando \eqref{eq:corredor} com uma máquina de estados de contorno inspirada no algoritmo \textit{TangentBug} \cite{kamon1998}, que memoriza a distância $d_{\mathrm{hit}}$ à meta no instante de detecção de bloqueio e sustenta um sentido consistente de contorno até que exista linha de visada livre associada a progresso estrito ($d_{\mathrm{meta}} < d_{\mathrm{hit}} - \delta$), o robô evita oscilações e escapa de obstáculos côncavos sem recorrer a nenhum mapa global.
+
+% ==============================================================================
+% 4. PARTE I: CONTROLE DE TRAJETÓRIA
+% ==============================================================================
+\section{Parte I: Controle de Trajetória}\label{sec:parte1}
+
+\subsection{Implementação e Configuração dos Experimentos}
+
+O controlador por linearização por realimentação do ponto deslocado foi implementado no pacote \texttt{rm\_parte1\_jean}, composto pelo nó \texttt{trajectory\_follower.py} e pelo módulo matemático \texttt{feedback\_linearization\_controller.py}, atuando em uma arena limpa de $10 \times 10\;\mathrm{m}$ sem obstáculos. Os parâmetros adotados foram: distância do ponto de controle $d = 0{,}15\;\mathrm{m}$, ganhos proporcionais $k_x = k_y = 2{,}0\;\mathrm{s}^{-1}$, limites de velocidade $v_{\max} = 0{,}55\;\mathrm{m/s}$ e $\omega_{\max} = 2{,}40\;\mathrm{rad/s}$, e período de amostragem $T_s = 0{,}02\;\mathrm{s}$ ($50\;\mathrm{Hz}$). O valor $d = 0{,}15\;\mathrm{m}$ situa-se próximo à extremidade frontal do chassi, fornecendo um termo $1/d = 6{,}67\;\mathrm{m}^{-1}$ bem condicionado para a velocidade angular $\omega$ em \eqref{eq:M_inv} e \eqref{eq:cmd_vw}, sem exigir manobras abruptas.
+
+Foram conduzidos dois conjuntos experimentais complementares:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Rastreamento de cinco trajetórias analíticas fechadas:} executadas sequencialmente com amplitude $A = 3{,}0\;\mathrm{m}$ centrada em $(0, 0)$, conforme a família $x_r(t) = A\cos(f_x\omega_0 t)$ e $y_r(t) = A\operatorname{sen}(f_y\omega_0 t)$, cujos parâmetros analíticos (incluindo velocidade tangencial máxima $v_{r,\max}$ e curvatura geométrica máxima $\kappa_{\max}$) constam na Tabela~\ref{tab:p1_specs}. As curvas~1 a 4 possuem múltiplas inversões de concavidade e curvaturas máximas superiores a $11\;\mathrm{m}^{-1}$, testando severamente o desacoplamento do controlador; a curva~5 (círculo de curvatura constante $\kappa = 1/3\;\mathrm{m}^{-1}$) atua como referência de regime estacionário uniforme.
+    \item \textbf{Ensaio com condição inicial fora da trajetória:} a Trajetória~3 (harmônica $1:3$, com mudanças acentuadas de curvatura) foi iniciada diretamente em modo de rastreamento (\texttt{skip\_go\_to\_start:=true}) com o centro do robô em $(0{,}00;\; 0{,}00)\;\mathrm{m}$ e orientação $\theta(0) = 0\;\mathrm{rad}$, posicionando o ponto controlado em $P_d(0) = (0{,}15;\; 0{,}00)\;\mathrm{m}$ enquanto a referência parte de $P_r(0) = (3{,}00;\; 0{,}00)\;\mathrm{m}$. Isso impõe um erro inicial exato de $\|\bm{e}(0)\|_2 = 2{,}85\;\mathrm{m}$, avaliando a convergência transitória sob saturação proporcional e a estabilização subsequente em regime permanente.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Parametrização analítica e propriedades cinemáticas previstas das cinco trajetórias de referência da Parte~I ($A = 3{,}0\;\mathrm{m}$).}
+\label{tab:p1_specs}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}clccccc@{}}
+\toprule
+\textbf{ID} & \textbf{Trajetória $(x_r, y_r)$} & $(f_x, f_y)$ & $\omega_0\;[\mathrm{rad/s}]$ & $T\;[\mathrm{s}]$ & $v_{r,\max}\;[\mathrm{m/s}]$ & $\kappa_{\max}\;[\mathrm{m}^{-1}]$ \\
+\midrule
+1 & Lissajous $5:3$: $(A\cos 5\omega_0 t,\; A\operatorname{sen} 3\omega_0 t)$ & $(5, 3)$ & $0{,}020$ & $314{,}16$ & $0{,}346$ & $11{,}46$ \\
+2 & Lissajous $3:5$: $(A\cos 3\omega_0 t,\; A\operatorname{sen} 5\omega_0 t)$ & $(3, 5)$ & $0{,}020$ & $314{,}16$ & $0{,}346$ & $11{,}46$ \\
+3 & Harmônica $1:3$: $(A\cos \omega_0 t,\; A\operatorname{sen} 3\omega_0 t)$ & $(1, 3)$ & $0{,}035$ & $179{,}52$ & $0{,}328$ & $12{,}16$ \\
+4 & Harmônica $3:1$: $(A\cos 3\omega_0 t,\; A\operatorname{sen} \omega_0 t)$ & $(3, 1)$ & $0{,}035$ & $179{,}52$ & $0{,}328$ & $12{,}16$ \\
+5 & Círculo $1:1$: $(A\cos \omega_0 t,\; A\operatorname{sen} \omega_0 t)$ & $(1, 1)$ & $0{,}100$ & $62{,}83$  & $0{,}300$ & $0{,}33$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Resultados e Discussão da Parte I}
+
+Os resultados consolidados das cinco trajetórias na simulação física (duração total de $1056{,}26\;\mathrm{s}$, zero colisões) estão reunidos na Tabela~\ref{tab:p1_resultados} e nas Figuras~\ref{fig:p1_trajetorias} e \ref{fig:p1_controles}. Para transparência metodológica, explicita-se o ponto de comparação: todas as métricas primárias referem-se ao \textbf{ponto controlado $P_d$}, apresentando-se paralelamente o RMSE do \textbf{centro do eixo $C(x, y)$}.
+
+\begin{table}[H]
+\centering
+\caption{Métricas experimentais observadas em simulação física na Parte~I para as cinco trajetórias fechadas ($d = 0{,}15\;\mathrm{m}$, $k_x = k_y = 2{,}0\;\mathrm{s}^{-1}$, $0$ colisões).}
+\label{tab:p1_resultados}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Trajetória} & \textbf{RMSE $P_d$} & \textbf{Médio $P_d$} & \textbf{Máx. $P_d$} & \textbf{RMSE $C$} & $\max|v|$ & $\max|\omega|$ \\
+ & $[\mathrm{mm}]$ & $[\mathrm{mm}]$ & $[\mathrm{mm}]$ & $[\mathrm{mm}]$ & $[\mathrm{m/s}]$ & $[\mathrm{rad/s}]$ \\
+\midrule
+1: Lissajous $(5:3)$ & $7{,}26$ & $5{,}58$ & $79{,}73$ & $144{,}90$ & $0{,}373$ & $1{,}862$ \\
+2: Lissajous $(3:5)$ & $6{,}74$ & $5{,}37$ & $55{,}65$ & $145{,}06$ & $0{,}369$ & $0{,}491$ \\
+3: Harmônica $(1:3)$ & $5{,}86$ & $4{,}93$ & $39{,}47$ & $145{,}29$ & $0{,}366$ & $0{,}527$ \\
+4: Harmônica $(3:1)$ & $6{,}01$ & $4{,}90$ & $43{,}71$ & $145{,}71$ & $0{,}358$ & $0{,}520$ \\
+5: Círculo $(1:1)$   & $7{,}45$ & $6{,}75$ & $28{,}34$ & $143{,}54$ & $0{,}346$ & $0{,}733$ \\
+\midrule
+\textbf{Global (5 curvas)} & \textbf{6,68} & \textbf{5,36} & \textbf{79,73} & \textbf{145,10} & \textbf{0,373} & \textbf{1,862} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/parte1_jean_consolidado.png}
+\caption{Trajetórias no plano $XY$ e evolução temporal do erro de rastreamento do ponto controlado $P_d$ nas cinco curvas da Parte~I.}
+\label{fig:p1_trajetorias}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/parte1_jean_controles_posicoes.png}
+\caption{Posições $x(t)$ e $y(t)$ em relação às referências e sinais de controle comandados $v(t)$ e $\omega(t)$ nas cinco trajetórias da Parte~I (fração de saturação igual a $0{,}00\%$).}
+\label{fig:p1_controles}
+\end{figure}
+
+Observa-se na Tabela~\ref{tab:p1_resultados} e na Figura~\ref{fig:p1_trajetorias} que o controlador atingiu precisão milimétrica nas cinco curvas, com RMSE global de $6{,}68\;\mathrm{mm}$ e erro médio de $5{,}36\;\mathrm{mm}$ em $P_d$. O RMSE do centro $C$ permaneceu sistematicamente próximo de $145\;\mathrm{mm}$ em todas as trajetórias, confirmando o comportamento previsto pelas Equações~\eqref{eq:pd_pos} e \eqref{eq:din_interna}: como $P_d$ é mantido sobre a referência e o robô alinha sua orientação à tangente da curva, o centro do eixo desloca-se atrás da referência por uma distância fixa de aproximadamente $d = 150\;\mathrm{mm}$ (levemente menor que $150\;\mathrm{mm}$ em curvas fechadas devido à curvatura local). Na Figura~\ref{fig:p1_controles}, verifica-se que os sinais $v(t)$ e $\omega(t)$ permaneceram suaves e estritamente dentro dos limites físicos ($0{,}00\%$ de saturação), com picos $\max|v| = 0{,}373\;\mathrm{m/s}$ e $\max|\omega| = 1{,}862\;\mathrm{rad/s}$ ocorrendo nos pontos de reversão de curvatura máxima das curvas de Lissajous.
+
+Os resultados do ensaio com condição inicial fora da trajetória estão apresentados na Figura~\ref{fig:p1_fora}. Largando com erro inicial $e_0 = 2{,}85\;\mathrm{m}$, a parcela proporcional $k_x e_x(0) = 5{,}70\;\mathrm{m/s}$ excede amplamente $v_{\max} = 0{,}55\;\mathrm{m/s}$, acionando imediatamente a saturação proporcional \eqref{eq:sat_prop}. Durante os primeiros $6{,}28\;\mathrm{s}$, o robô acelera até o teto $v = +0{,}55\;\mathrm{m/s}$ e persegue a referência em movimento com $\max|\omega| = 0{,}495\;\mathrm{rad/s}$, atingindo a faixa de acomodação ($\|\bm{e}\|_2 \le 5\;\mathrm{cm}$) em $t_s = 6{,}80\;\mathrm{s}$ (fração total de saturação de $3{,}52\%$ ao longo dos $179{,}5\;\mathrm{s}$ do ensaio). Após a captura ($t \ge 15\;\mathrm{s}$), o erro em regime permanente estabiliza-se com RMSE de $5{,}08\;\mathrm{mm}$, erro médio de $4{,}61\;\mathrm{mm}$ e erro máximo de $24{,}08\;\mathrm{mm}$ (e RMSE do centro $C$ igual a $145{,}47\;\mathrm{mm}$), sem colisões.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/parte1_jean_fora_trajetoria.png}
+\caption{Ensaio da Parte~I com condição inicial fora da trajetória de referência (Traj.~3, $e_0 = 2{,}85\;\mathrm{m}$): percurso $XY$, coordenadas temporais, sinais de controle $v(t)$ e $\omega(t)$ e decaimento do erro até regime permanente ($\mathrm{RMSE} = 5{,}08\;\mathrm{mm}$).}
+\label{fig:p1_fora}
+\end{figure}
+
+\textbf{Distinção entre previsões do modelo ideal e observações da simulação física:} pela Proposição~3.1 e pelas Equações~\eqref{eq:din_erro} e \eqref{eq:lyap}, o modelo cinemático ideal em tempo contínuo e sem restrições dinâmicas prevê erro estacionário nulo ($\mathrm{RMSE} = 0{,}00\;\mathrm{mm}$) nas cinco curvas e uma aproximação em linha reta sob saturação constante com tempo mínimo teórico $e_0 / v_{\max} = 2{,}85 / 0{,}55 = 5{,}18\;\mathrm{s}$ (caso a referência permanecesse fixa). Na simulação física do Gazebo, duas divergências sistemáticas foram constatadas e explicadas: (i) em regime permanente, o erro não zera exatamente, situando-se entre $5{,}08$ e $7{,}45\;\mathrm{mm}$, em razão da discretização do laço de controle a $20\;\mathrm{ms}$, da inércia translacional e rotacional do chassi ($1{,}74\;\mathrm{kg}$), do atrito pneu-solo e dos limitadores de aceleração do \textit{plugin} \texttt{DiffDrive} ($1{,}5\;\mathrm{m/s^2}$ e $3{,}0\;\mathrm{rad/s^2}$), que introduzem atraso de fase sobretudo nos picos de curvatura ($\kappa_{\max} \approx 12\;\mathrm{m}^{-1}$, onde o erro instantâneo atinge $39\text{--}80\;\mathrm{mm}$); e (ii) no ensaio fora da trajetória, o tempo de acomodação observado ($6{,}80\;\mathrm{s}$) supera o limite cinemático estático ($5{,}18\;\mathrm{s}$) porque a referência já se desloca ao longo de $+Y$ com $\dot{y}_r(0) = 0{,}315\;\mathrm{m/s}$ desde $t = 0$, somando-se à rampa finita de aceleração inicial e ao decaimento exponencial final nos últimos decímetros.
+
+% ==============================================================================
+% 5. PARTE II: NAVEGAÇÃO EM AMBIENTES CONHECIDOS
+% ==============================================================================
+\section{Parte II: Navegação em Ambientes Conhecidos}\label{sec:parte2}
+
+\subsection{Cenário, Mapeamento SLAM e Inflação no Espaço de Configurações}
+
+A Parte~II (pacote \texttt{rm\_parte2\_jean}) avalia o planejamento global e a execução em malha fechada em uma arena de $10 \times 10\;\mathrm{m}$ povoada por seis obstáculos estáticos de geometrias distintas: um cilindro em $(0{,}0;\; 3{,}0)\;\mathrm{m}$ ($r = 0{,}30\;\mathrm{m}$), um cubo em $(-3{,}0;\; 0{,}0)\;\mathrm{m}$ ($0{,}50 \times 0{,}50\;\mathrm{m}$), uma barreira retangular inclinada em $(1{,}40;\; -2{,}20)\;\mathrm{m}$ ($0{,}82 \times 0{,}22\;\mathrm{m}$, rotação $0{,}60\;\mathrm{rad}$), um prisma losangular a $45^\circ$ em $(-1{,}50;\; -1{,}80)\;\mathrm{m}$ ($0{,}48 \times 0{,}48\;\mathrm{m}$), uma esfera em $(1{,}80;\; 2{,}40)\;\mathrm{m}$ ($r = 0{,}35\;\mathrm{m}$) e um bloco côncavo em formato de L em $(-1{,}80;\; 1{,}80)\;\mathrm{m}$.
+
+Antes do início do planejamento, o robô executa autonomamente um circuito exploratório fechado de $17$ pontos de passagem utilizando seu LiDAR de $2{,}0\;\mathrm{m}$ e os três ultrassons, alimentando o pacote \texttt{slam\_toolbox} \cite{macenski2021} configurado com resolução de $0{,}05\;\mathrm{m/cel}$ e alcance máximo de $2{,}0\;\mathrm{m}$. A grade de ocupação resultante ($220 \times 220$ células cobrindo $[-5{,}5;\; +5{,}5]\;\mathrm{m}$ em cada eixo) é então dilatada morfologicamente segundo \eqref{eq:cspace} com raio de inflação $R_{\mathrm{inf}} = 0{,}37\;\mathrm{m}$ ($8$ células). Esse valor contempla a meia diagonal do chassi ($\approx 0{,}14\;\mathrm{m}$), o deslocamento do ponto controlado ($d = 0{,}15\;\mathrm{m}$) e uma margem adicional de segurança de $0{,}08\;\mathrm{m}$ contra discretização da grade e desvios transitórios em curvas fechadas.
+
+A Figura~\ref{fig:p2_cspace} apresenta a grade real reconstruída pelo SLAM, o anel de inflação $C$-Space de $0{,}37\;\mathrm{m}$ com os dez pontos de interesse (P1 a P10) e a comparação direta das regiões de busca expandidas por $A^*$ e Wavefront na travessia transversal P8 $\to$ P9.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/parte2_jean_mapa_cspace_expansao.png}
+\caption{Construção do mapa e busca em grade na Parte~II: (a) grade SLAM real ($220 \times 220$, $5\;\mathrm{cm}$) com inflação $C$-Space ($R_{\mathrm{inf}} = 0{,}37\;\mathrm{m}$) e pontos P1 a P10; (b) expansão focada do algoritmo $A^*$ ($2.367$ células) na travessia P8 $\to$ P9; (c) propagação em frente de onda do Wavefront ($23.642$ células) no mesmo trecho.}
+\label{fig:p2_cspace}
+\end{figure}
+
+\subsection{Planejadores e Integração com o Controlador da Parte I}
+
+Para cada um dos dez objetivos sequenciais (P1 a P10), o nó \texttt{parte2\_jean\_mission} planeja simultaneamente sobre a mesma grade inflada as rotas de $A^*$ (8-conectado com custo euclidiano, desempate leve de $1\%$ baseado em \textit{Brushfire} junto às bordas e duas iterações de suavização verificada contra colisão) e Wavefront (BFS 4-conectado com descida mais íngreme desempatada por \textit{Brushfire} e o mesmo pós-processamento). Em cada perna, o robô executa primeiro a rota $A^*$, retorna exatamente ao ponto de partida da perna e executa em seguida a rota Wavefront, assegurando comparação experimental pareada e justa.
+
+A conversão da sequência discreta de células em referência contínua para o controlador da Parte~I merece registro explícito. Após reamostragem uniforme da polilinha em passos de comprimento de arco $\Delta s = 0{,}04\;\mathrm{m}$, em vez de impor uma parametrização temporal rígida $s(t) = v_0 t$ (que poderia acumular erro longitudinal e forçar cortes de quina caso o robô desacelerasse diante de curvas de $90^\circ$ típicas do Wavefront), adotou-se uma \textbf{parametrização espacial por avanço monotônico de comprimento de arco $s$ com horizonte \textit{lookahead} de $0{,}14\;\mathrm{m}$ e \textit{feedforward} tangencial}. A cada ciclo de $50\;\mathrm{Hz}$, projeta-se o ponto deslocado $P_d$ sobre a polilinha, seleciona-se o ponto de referência $P_{\mathrm{ref}}(s)$ à distância $0{,}14\;\mathrm{m}$ à frente com tangente unitária local $\hat{\bm{t}}(s)$ e aplica-se a lei linearizada \eqref{eq:cmd_vw} e \eqref{eq:lei_virtual} com $d = 0{,}15\;\mathrm{m}$, $k_p = 2{,}2\;\mathrm{s}^{-1}$, $v_{\max} = 0{,}50\;\mathrm{m/s}$, $\omega_{\max} = 2{,}40\;\mathrm{rad/s}$ e rampa linear de desaceleração nos últimos $0{,}38\;\mathrm{m}$ até o objetivo. Na aproximação final, a referência de $P_d$ é projetada $d\;\mathrm{m}$ além da meta ao longo da tangente final, garantindo que o centro do robô $C$ pare exatamente sobre o objetivo com erro inferior a $0{,}10\;\mathrm{m}$.
+
+\subsection{Resultados Comparativos e Discussão da Parte II}
+
+Todos os dez objetivos foram alcançados pelos dois algoritmos com \textbf{zero colisões}. Os percursos planejados e executados estão ilustrados na Figura~\ref{fig:p2_trajetorias}, as métricas por trecho na Figura~\ref{fig:p2_metricas} e o detalhamento quantitativo completo na Tabela~\ref{tab:p2_resultados}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/parte2_jean_10pontos_trajetorias.png}
+\caption{Comparação espacial dos percursos na Parte~II sob o controlador de ponto deslocado ($d = 0{,}15\;\mathrm{m}$): Etapa~1 de exploração SLAM (canto superior esquerdo), comparação pareada nos pontos P1 a P10 sobrepondo $A^*$ (azul) e Wavefront (vermelho), e mapa consolidado de toda a missão (canto inferior direito).}
+\label{fig:p2_trajetorias}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/parte2_jean_10pontos_metricas.png}
+\caption{Comparativo quantitativo ponto a ponto entre $A^*$ e Wavefront na Parte~II: células expandidas, comprimento de percurso, tempo de execução, erro de rastreamento RMSE e folga mínima aos obstáculos.}
+\label{fig:p2_metricas}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Resultados comparativos detalhados entre $A^*$ (8-conectado) e Wavefront (4-conectado) nos dez pontos da Parte~II ($0$ colisões em ambos os algoritmos).}
+\label{tab:p2_resultados}
+\scriptsize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}l|ccccc|ccccc@{}}
+\toprule
+\textbf{Objetivo} & \multicolumn{5}{c|}{\textbf{$A^*$ (8-conectado)}} & \multicolumn{5}{c}{\textbf{Wavefront (4-conectado)}} \\
+ & $t_{\mathrm{plan}}$ & Células & $L_{\mathrm{exec}}$ & $t_{\mathrm{exec}}$ & RMSE & $t_{\mathrm{plan}}$ & Células & $L_{\mathrm{exec}}$ & $t_{\mathrm{exec}}$ & RMSE \\
+ & $[\mathrm{ms}]$ & expand. & $[\mathrm{m}]$ & $[\mathrm{s}]$ & $[\mathrm{cm}]$ & $[\mathrm{ms}]$ & expand. & $[\mathrm{m}]$ & $[\mathrm{s}]$ & $[\mathrm{cm}]$ \\
+\midrule
+P1: Nordeste & $48{,}9$ & $1.781$ & $4{,}58$ & $10{,}5$ & $3{,}30$ & $347{,}0$ & $11.716$ & $5{,}72$ & $13{,}1$ & $2{,}52$ \\
+P2: Norte & $48{,}9$ & $903$ & $3{,}97$ & $8{,}8$ & $3{,}32$ & $352{,}6$ & $8.360$ & $3{,}95$ & $9{,}0$ & $3{,}62$ \\
+P3: Noroeste & $4{,}7$ & $203$ & $2{,}96$ & $7{,}4$ & $1{,}79$ & $312{,}9$ & $8.022$ & $3{,}51$ & $7{,}5$ & $6{,}59$ \\
+P4: Sudoeste & $15{,}7$ & $700$ & $3{,}17$ & $7{,}7$ & $3{,}04$ & $150{,}0$ & $6.849$ & $3{,}29$ & $7{,}7$ & $4{,}91$ \\
+P5: Sul & $18{,}4$ & $689$ & $3{,}50$ & $7{,}3$ & $3{,}05$ & $322{,}1$ & $11.281$ & $3{,}90$ & $8{,}1$ & $3{,}30$ \\
+P6: Sudeste & $30{,}2$ & $866$ & $3{,}29$ & $7{,}4$ & $3{,}15$ & $174{,}9$ & $8.939$ & $3{,}82$ & $10{,}5$ & $4{,}67$ \\
+P7: Centro-Norte & $58{,}8$ & $2.035$ & $4{,}92$ & $10{,}8$ & $2{,}88$ & $464{,}4$ & $19.736$ & $5{,}51$ & $12{,}7$ & $5{,}31$ \\
+P8: Canto SO & $88{,}0$ & $2.447$ & $5{,}60$ & $12{,}4$ & $3{,}05$ & $515{,}7$ & $19.022$ & $6{,}83$ & $15{,}4$ & $3{,}78$ \\
+P9: Leste & $82{,}6$ & $2.367$ & $6{,}91$ & $16{,}0$ & $3{,}03$ & $644{,}5$ & $23.642$ & $8{,}12$ & $33{,}1$ & $7{,}59$ \\
+P10: Origem & $26{,}0$ & $949$ & $3{,}30$ & $9{,}6$ & $1{,}89$ & $253{,}1$ & $9.414$ & $3{,}44$ & $10{,}8$ & $5{,}14$ \\
+\midrule
+\textbf{Total / Média} & \textbf{422,1} & \textbf{12.940} & \textbf{42,20} & \textbf{97,9} & \textbf{2,85} & \textbf{3.537,3} & \textbf{126.981} & \textbf{48,08} & \textbf{127,9} & \textbf{4,74} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A análise integrada da Figura~\ref{fig:p2_cspace}, da Figura~\ref{fig:p2_metricas} e da Tabela~\ref{tab:p2_resultados} evidencia quatro conclusões técnicas importantes:
+
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Eficiência computacional:} guiado pela heurística euclidiana admissível, o $A^*$ expandiu $12.940$ células acumuladas em $422{,}1\;\mathrm{ms}$, contra $126.981$ células em $3.537{,}3\;\mathrm{ms}$ no Wavefront. A busca heurística reduziu o número de expansões em $9{,}8\times$ e o tempo de processamento em $8{,}4\times$, contraste visível nos painéis~(b) e (c) da Figura~\ref{fig:p2_cspace}.
+    \item \textbf{Comprimento e tempo de missão:} por permitir transições diagonais, o $A^*$ produziu rotas planejadas de $44{,}08\;\mathrm{m}$ (executadas em $42{,}20\;\mathrm{m}$ e $97{,}9\;\mathrm{s}$), ao passo que as trajetórias em escada do Wavefront somaram $52{,}54\;\mathrm{m}$ planejados (executados em $48{,}08\;\mathrm{m}$ e $127{,}9\;\mathrm{s}$, um acréscimo de $13{,}9\%$ em distância e $30{,}6\%$ em tempo total). O caso extremo ocorreu em P9, onde uma quina acentuada junto ao obstáculo obrigou o Wavefront a desacelerar severamente, elevando o tempo do trecho de $16{,}0\;\mathrm{s}$ ($A^*$) para $33{,}1\;\mathrm{s}$.
+    \item \textbf{Impacto da geometria da rota sobre o controlador:} o erro transversal médio do centro do robô em relação à polilinha foi de $2{,}85\;\mathrm{cm}$ no $A^*$ (máximo de $8{,}94\;\mathrm{cm}$) contra $4{,}74\;\mathrm{cm}$ no Wavefront (máximo de $14{,}73\;\mathrm{cm}$, aumento de $66\%$). Como o controlador de ponto deslocado é contínuo e o chassi possui inércia e aceleração angular finita, as mudanças abruptas de $90^\circ$ geradas pelo Wavefront são fisicamente suavizadas durante o percurso, ampliando o erro transversal. Esse mesmo mecanismo explica por que o comprimento executado em simulação é sistematicamente inferior ao comprimento planejado em ambos os algoritmos ($42{,}20\;\mathrm{m}$ vs $44{,}08\;\mathrm{m}$ no $A^*$ e $48{,}08\;\mathrm{m}$ vs $52{,}54\;\mathrm{m}$ no Wavefront), ilustrando mais uma vez a diferença entre a geometria discreta prevista pelo planejador e a trajetória dinâmica executada no simulador físico.
+    \item \textbf{Margem de segurança:} ambos os planejadores mantiveram afastamento seguro graças à inflação de $0{,}37\;\mathrm{m}$ e ao desempate por \textit{Brushfire}, registrando distância mínima medida pelo LiDAR de $0{,}39\;\mathrm{m}$ (média $0{,}58\;\mathrm{m}$) no $A^*$ e $0{,}40\;\mathrm{m}$ (média $0{,}65\;\mathrm{m}$) no Wavefront. A folga ligeiramente maior do Wavefront advém de seus desvios ortogonais mais abertos ao redor dos obstáculos.
+\end{enumerate}
+
+% ==============================================================================
+% 6. PARTE III: NAVEGAÇÃO EM AMBIENTES DESCONHECIDOS
+% ==============================================================================
+\section{Parte III: Navegação em Ambientes Desconhecidos}\label{sec:parte3}
+
+\subsection{Percepção com LiDAR como Nuvem de Pontos e Algoritmo de Navegação}
+
+A Parte~III (pacote \texttt{rm\_parte3\_jean}) aborda a navegação ponto a ponto até uma coordenada objetivo em ambientes \textbf{integralmente desconhecidos}. Do ponto de vista arquitetural, o nó \texttt{parte3\_jean\_navigator} não recebe nenhum mapa prévio, nenhuma grade de ocupação e nenhuma coordenada dos obstáculos do simulador; sua tomada de decisão utiliza exclusivamente sua pose em \texttt{/odom}, a meta $(x_{\mathrm{meta}}, y_{\mathrm{meta}})$, a varredura bruta \texttt{/scan} do LiDAR de $2{,}0\;\mathrm{m}$ e os três ultrassons de curto alcance.
+
+O tratamento dos dados do LiDAR no módulo \texttt{pointcloud\_processor.py} executa seis estágios sequenciais a cada varredura ($12\;\mathrm{Hz}$):
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Validação e filtragem de faixa:} rejeição de medidas \texttt{NaN}, $\infty$, autorreflexões abaixo de $r_{\min} = 0{,}12\;\mathrm{m}$ e leituras no limite de saturação acima de $r_{\max} = 1{,}99\;\mathrm{m}$;
+    \item \textbf{Projeção cartesiana e mudança de referencial:} conversão polar para cartesiana em \texttt{lidar\_link} e translação rígida ($+0{,}0081\;\mathrm{m}$ em $x$) para \texttt{base\_link} conforme \eqref{eq:proj_lidar};
+    \item \textbf{Filtragem espacial de \textit{outliers}:} remoção de retornos isolados sem nenhum ponto vizinho em um raio de $r_{\mathrm{out}} = 0{,}28\;\mathrm{m}$;
+    \item \textbf{Segmentação por agrupamento euclidiano:} aplicação de busca em largura (BFS) com raio de conexão $\varepsilon = 0{,}25\;\mathrm{m}$ e mínimo de $3$ pontos por grupo, extraindo para cada \textit{cluster} seu centróide, raio envolvente e ponto mais próximo do robô;
+    \item \textbf{Transformação global $SE(2)$:} projeção da nuvem filtrada para o referencial \texttt{odom} por meio de \eqref{eq:se2} para registro e visualização;
+    \item \textbf{Publicação nativa em \texttt{PointCloud2}:} serialização dos campos $(x, y, z, \mathrm{intensity}=\mathrm{cluster\_id})$ nos tópicos \texttt{/parte3\_jean/cloud\_local} e \texttt{/parte3\_jean/cloud\_world}.
+\end{enumerate}
+
+A decisão de movimento (\texttt{reactive\_fl\_navigator.py}) integra essa nuvem de pontos filtrada diretamente à inversão cinemática da Parte~I por meio de três modos hierárquicos:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Modo livre (\texttt{LIVRE\_FL}):} quando o corredor na direção da meta está desobstruído e o obstáculo mais próximo encontra-se além de $0{,}50\;\mathrm{m}$, o controle virtual $\bm{u} = [u_x, u_y]^\top$ aponta para a meta projetada no ponto deslocado $P_d$ ($d = 0{,}15\;\mathrm{m}$, $k_p = 1{,}8\;\mathrm{s}^{-1}$, $v_{\max} = 0{,}48\;\mathrm{m/s}$, $\omega_{\max} = 2{,}20\;\mathrm{rad/s}$) e gera $(v, \omega)$ via $M(\theta)^{-1}$ em \eqref{eq:M_inv} e \eqref{eq:cmd_vw}.
+    \item \textbf{Modo contorno reativo (\texttt{CONTORNO\_OBSTACULO}):} ao detectar obstrução na linha de visada direta da meta, o navegador memoriza a distância de entrada $d_{\mathrm{hit}} = d_{\mathrm{meta}}$ e fixa o sentido de contorno (\texttt{bypass\_side} $\in \{+1, -1\}$) avaliando a combinação de folga lateral e alinhamento inicial. Em cada ciclo, calcula uma direção tangencial ao obstáculo mais próximo mantendo distância nominal de parede $d_{\mathrm{wall}} = 0{,}58\;\mathrm{m}$ e seleciona, dentre os $72$ corredores polares calculados por \eqref{eq:corredor} com folga superior a $0{,}42\;\mathrm{m}$ ($R_{\mathrm{seg}} = 0{,}35\;\mathrm{m}$), o ângulo seguro $\varphi^*$ de maior pontuação combinada de alinhamento e folga. A velocidade desejada $v_{\mathrm{des}}$ orientada segundo $\psi_{\mathrm{world}} = \theta + \varphi^*$ é então convertida em $(v, \omega)$ pela mesma matriz inversa $M(\theta)^{-1}$ da Parte~I. O robô só abandona o contorno quando recupera linha de visada livre associada a progresso estrito em relação ao ponto de bloqueio ($d_{\mathrm{meta}} < d_{\mathrm{hit}} - 0{,}28\;\mathrm{m}$), condição que assegura o escape de mínimos locais em obstáculos côncavos \cite{kamon1998}.
+    \item \textbf{Reflexo de emergência (\texttt{REFLEXO\_EMERGENCIA}):} camada determinística de proteção acionada caso o ultrassom frontal meça menos de $0{,}21\;\mathrm{m}$ ou a nuvem indique obstáculo a menos de $0{,}20\;\mathrm{m}$, comandando recuo lento ($v = -0{,}06\;\mathrm{m/s}$) e giro de afastamento no sentido de contorno.
+\end{itemize}
+
+\subsection{Visualização de Dados Brutos e Processados}
+
+Em atendimento ao requisito de inspeção explícita do processamento sensorial, a Figura~\ref{fig:p3_bruto_proc} confronta os dados brutos do tópico \texttt{/scan} (Coluna~1), a nuvem de pontos filtrada e segmentada em \textit{clusters} em \texttt{PointCloud2} (Coluna~2) e o diagrama polar de corredores livres com a direção escolhida $\varphi^*$ (Coluna~3) em dois instantes reais de desvio: no Ensaio~1 ($t = 2{,}7\;\mathrm{s}$, Cenário~A) e no Ensaio~3 ($t = 7{,}2\;\mathrm{s}$, entrada da armadilha em U no Cenário~B).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/parte3_jean_nuvem_bruta_vs_processada.png}
+\caption{Comparação entre dados brutos do LiDAR (\texttt{/scan}), nuvem de pontos processada e clusterizada (\texttt{PointCloud2} em \texttt{base\_link}) e decisão polar de corredores livres integrada à inversão $M(\theta)^{-1}$ em dois instantes reais dos Ensaios~1 e 3.}
+\label{fig:p3_bruto_proc}
+\end{figure}
+
+No instante $t = 2{,}7\;\mathrm{s}$ do Ensaio~1, dos $360$ feixes brutos, $224$ retornam fora da faixa útil ($>1{,}99\;\mathrm{m}$ ou $\infty$) e $136$ retornam medidas válidas, que após projeção em \texttt{base\_link} são segmentadas em $3$ \textit{clusters} distintos (duas paredes perimetrais próximas e o prisma losangular a $1{,}81\;\mathrm{m}$), levando o algoritmo a desviar apenas $+10^\circ$ da linha da meta ($v = +0{,}42\;\mathrm{m/s}$, $\omega = +0{,}49\;\mathrm{rad/s}$). Já no instante $t = 7{,}2\;\mathrm{s}$ do Ensaio~3, dentro da cavidade do U, os $126$ retornos válidos são segmentados em $4$ \textit{clusters} bem definidos (as paredes internas da armadilha a apenas $0{,}85\;\mathrm{m}$ e o bloco sudoeste); o diagrama polar mostra claramente o fechamento completo dos corredores no quadrante da meta ($+135^\circ$) e a seleção segura do corredor livre em $0^\circ$ para contornar a armadilha.
+
+\subsection{Experimentos, Resultados e Análise Crítica da Parte III}
+
+Foram realizados três ensaios completos variando posições iniciais, metas e a disposição geométrica dos obstáculos:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Ensaio 1 (Cenário A, diagonal SO $\to$ NE):} arena com seis obstáculos variados (mesma geometria da Parte~II, porém totalmente desconhecida pelo navegador), partindo de $(-4{,}0;\; -3{,}8)\;\mathrm{m}$ até $(3{,}8;\; 3{,}8)\;\mathrm{m}$.
+    \item \textbf{Ensaio 2 (Cenário A, alteração de início e meta, SE $\to$ NO):} mesma arena desconhecida, porém cruzando a diagonal oposta de $(3{,}8;\; -3{,}5)\;\mathrm{m}$ até $(-3{,}8;\; 3{,}6)\;\mathrm{m}$, forçando a travessia junto ao bloco em L e ao cubo central.
+    \item \textbf{Ensaio 3 (Cenário B, nova disposição com armadilha côncava em U):} novo mundo SDF contendo uma armadilha em U centrada em $(0{,}0;\; 0{,}0)\;\mathrm{m}$ (fundo de $0{,}22 \times 2{,}40\;\mathrm{m}$ em $x = 0{,}70\;\mathrm{m}$ e dois braços de $1{,}60 \times 0{,}22\;\mathrm{m}$ em $y = \pm 1{,}10\;\mathrm{m}$ com abertura voltada para $-X$) somada a quatro obstáculos periféricos, com início em $(-3{,}8;\; 0{,}0)\;\mathrm{m}$ e meta exatamente atrás da parede de fundo em $(3{,}8;\; 0{,}0)\;\mathrm{m}$.
+\end{itemize}
+
+A Tabela~\ref{tab:p3_resultados} e a Figura~\ref{fig:p3_ensaios} apresentam todas as métricas quantitativas e os percursos acompanhados da nuvem de pontos acumulada durante cada ensaio.
+
+\begin{table}[H]
+\centering
+\caption{Métricas quantitativas dos três ensaios de navegação autônoma em ambientes desconhecidos (Parte~III).}
+\label{tab:p3_resultados}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+\textbf{Ensaio} & \textbf{Status} & \textbf{Tempo} & $L_{\mathrm{exec}}$ & \textbf{Reta} & \textbf{Razão} & $d_{\min}$ \textbf{LiDAR} & $d_{\min}$ \textbf{Ultra.} & \textbf{Colis.} \\
+ & & $[\mathrm{s}]$ & $[\mathrm{m}]$ & $[\mathrm{m}]$ & $L/\text{Reta}$ & $[\mathrm{m}]$ & $[\mathrm{m}]$ & \\
+\midrule
+1: Cenário A (SO $\to$ NE) & Sucesso & $27{,}11$ & $11{,}26$ & $10{,}89$ & $1{,}034\times$ & $0{,}474$ & $0{,}488$ & $0$ \\
+2: Cenário A (SE $\to$ NO) & Sucesso & $32{,}08$ & $13{,}25$ & $10{,}40$ & $1{,}274\times$ & $0{,}418$ & $0{,}356$ & $0$ \\
+3: Cenário B (Armadilha U) & Sucesso & $38{,}22$ & $15{,}37$ & $7{,}60$  & $2{,}022\times$ & $0{,}455$ & $0{,}398$ & $0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/parte3_jean_ensaios_percursos.png}
+\caption{Percursos executados nos três ensaios da Parte~III com a nuvem LiDAR percebida acumulada (alcance de $2{,}0\;\mathrm{m}$), segmentação por modo de operação e comparativo quantitativo das métricas de desempenho.}
+\label{fig:p3_ensaios}
+\end{figure}
+
+Os resultados comprovam taxa de sucesso de $3/3$ ($100\%$) e zero colisões físicas, mantendo distância mínima aos obstáculos sempre superior a $0{,}418\;\mathrm{m}$ no LiDAR e $0{,}356\;\mathrm{m}$ nos ultrassons. No Ensaio~1, o navegador desviou suavemente dos obstáculos ao longo da diagonal com razão de desvio de apenas $1{,}034\times$ ($42{,}9\%$ do tempo em modo contorno). No Ensaio~2, a interseção direta com a barreira inclinada, o cubo e o bloco em L elevou o tempo em contorno para $52{,}4\%$ e a razão de desvio para $1{,}274\times$. No Ensaio~3, o robô avançou em linha reta até o interior da cavidade em U, onde o LiDAR de $2{,}0\;\mathrm{m}$ só revelou a parede de fundo e os dois braços laterais após o ingresso na concavidade. Graças à condição de saída \textit{TangentBug} com memória de $d_{\mathrm{hit}}$, o veículo aceitou afastar-se temporariamente da meta (passando $72{,}1\%$ do tempo em contorno e contornando inclusive o cubo sudoeste antes de retornar à reta livre até o objetivo), resultando em razão de desvio de $2{,}022\times$ e validando o escape robusto de mínimos locais sem mapa prévio.
+
+\textbf{Análise crítica das limitações observadas:} a natureza estritamente local do método e o alcance limitado do sensor ($2{,}0\;\mathrm{m}$) impõem compromissos estruturais claros que contrastam com a Parte~II:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Oclusões e miopia sensorial:} obstáculos situados atrás de paredes ou além de $2{,}0\;\mathrm{m}$ permanecem invisíveis até a aproximação imediata, impossibilitando escolhas globalmente ótimas. No Ensaio~3, ao contornar o braço inferior do U, o robô só descobriu o cubo em $(-2{,}0;\; -2{,}2)\;\mathrm{m}$ durante o desvio, sendo forçado a contorná-lo completamente pelo sul em vez de seguir pelo norte do U (rota globalmente mais curta, porém inacessível sem visão prévia).
+    \item \textbf{Subotimalidade e dependência da escolha de lado:} em ambientes simétricos como o Ensaio~3, a decisão binária inicial de contornar pela esquerda ou pela direita baseia-se apenas nas folgas instantâneas no ponto de bloqueio; uma escolha desfavorável pode dobrar o comprimento percorrido sem violar a segurança.
+    \item \textbf{Sensibilidade a ruído, plano único de varredura e odometria:} embora a filtragem por vizinhança ($r_{\mathrm{out}} = 0{,}28\;\mathrm{m}$) atenue retornos espúrios no simulador, em ambientes reais obstáculos abaixo ou acima do plano do LiDAR ($z = 0{,}16\;\mathrm{m}$ do solo) poderiam gerar falhas de detecção caso não sejam captados pelos ultrassons. Além disso, o cálculo da direção da meta e da condição $d_{\mathrm{meta}} < d_{\mathrm{hit}} - 0{,}28\;\mathrm{m}$ depende da qualidade da odometria; deriva acumulada em trajetórias muito longas degradaria a precisão de chegada sem uma camada de localização global ou SLAM incremental.
+\end{itemize}
+
+% ==============================================================================
+% 7. CONCLUSÕES
+% ==============================================================================
+\section{Conclusões}\label{sec:conclusoes}
+
+Este trabalho demonstrou, de forma integrada sobre uma única plataforma diferencial (\texttt{rm\_bot}) no ecossistema ROS~2 Jazzy e Gazebo Harmonic, a transição completa do controle não linear de trajetórias ao planejamento global em ambientes conhecidos e à navegação autônoma em ambientes desconhecidos. A adoção consistente da linearização por realimentação do ponto deslocado ($d = 0{,}15\;\mathrm{m}$) como núcleo de atuação simplificou a arquitetura geral e garantiu estabilidade e rastreamento preciso em todos os cenários.
+
+Na \textbf{Parte~I}, o controlador validou experimentalmente a formulação teórica ao rastrear cinco curvas analíticas (incluindo trajetórias de Lissajous e harmônicas de elevada curvatura) com RMSE global de $6{,}68\;\mathrm{mm}$ no ponto controlado $P_d$ e $0{,}00\%$ de saturação, além de recuperar um erro inicial severo de $2{,}85\;\mathrm{m}$ fora da trajetória em $6{,}80\;\mathrm{s}$ com RMSE subsequente de $5{,}08\;\mathrm{mm}$. A análise diferenciou de maneira explícita o erro nulo previsto pelo modelo cinemático ideal dos erros residuais milimétricos decorrentes da inércia, atrito, discretização a $50\;\mathrm{Hz}$ e limites de aceleração da simulação física.
+
+Na \textbf{Parte~II}, a reconstrução do ambiente via \texttt{slam\_toolbox} com LiDAR de $2{,}0\;\mathrm{m}$ seguida de inflação no espaço de configurações ($R_{\mathrm{inf}} = 0{,}37\;\mathrm{m}$) permitiu concluir com $0$ colisões todos os dez pontos de interesse sob ambos os planejadores. O algoritmo $A^*$ (8-conectado) superou o Wavefront (4-conectado) em todos os indicadores de eficiência: expandiu $9{,}8\times$ menos células ($12.940$ contra $126.981$), planejou $8{,}4\times$ mais rápido ($422{,}1\;\mathrm{ms}$ contra $3.537{,}3\;\mathrm{ms}$), percorreu $13{,}9\%$ menos distância ($42{,}20\;\mathrm{m}$ contra $48{,}08\;\mathrm{m}$) e reduziu o erro médio de rastreamento de $4{,}74\;\mathrm{cm}$ para $2{,}85\;\mathrm{cm}$ por evitar quinas de $90^\circ$.
+
+Na \textbf{Parte~III}, o pipeline explícito de nuvem de pontos (\texttt{PointCloud2} filtrado e agrupado em \textit{clusters}) aliado aos $72$ corredores polares, à lógica de contorno \textit{TangentBug} e à inversão $M(\theta)^{-1}$ alcançou $100\%$ de sucesso nos três ensaios ($0$ colisões e folga mínima $\ge 0{,}418\;\mathrm{m}$), incluindo o escape completo de uma armadilha côncava em U sem acesso a nenhum mapa prévio.
+
+Como limitações verificadas e oportunidades de aprimoramento futuro, destacam-se: (i) incorporação de compensação dinâmica e planejamento de perfil de velocidade limitado em curvatura para reduzir o atraso de fase nos picos de $\kappa_{\max}$ da Parte~I e nas quinas da Parte~II; (ii) pós-processamento das rotas em grade por \textit{splines} ou otimização contínua para eliminar descontinuidades de curvatura antes do controlador; (iii) adoção de replanejamento incremental em ambiente desconhecido (como $D^*$~Lite sobre um mapa local construído em voo) para reduzir a razão de desvio observada em armadilhas côncavas na Parte~III; e (iv) transferência da pilha completa para o protótipo físico com fusão sensorial (odometria e IMU) para mitigar deriva e ruído reais.
+
+% ==============================================================================
+% 8. REFERÊNCIAS
+% ==============================================================================
+\begin{thebibliography}{99}
+
+\bibitem{siegwart2011}
+R.~Siegwart, I.~R.~Nourbakhsh e D.~Scaramuzza, \emph{Introduction to Autonomous Mobile Robots}, 2.~ed. Cambridge, MA: The MIT Press, 2011. ISBN 978-0-262-01535-6.
+
+\bibitem{choset2005}
+H.~Choset, K.~M.~Lynch, S.~Hutchinson, G.~A.~Kantor, W.~Burgard, L.~E.~Kavraki e S.~Thrun, \emph{Principles of Robot Motion: Theory, Algorithms, and Implementations}. Cambridge, MA: The MIT Press, 2005. ISBN 978-0-262-03327-5.
+
+\bibitem{lynch2017}
+K.~M.~Lynch e F.~C.~Park, \emph{Modern Robotics: Mechanics, Planning, and Control}. Cambridge: Cambridge University Press, 2017. ISBN 978-1-107-15630-2.
+
+\bibitem{spong2006}
+M.~W.~Spong, S.~Hutchinson e M.~Vidyasagar, \emph{Robot Modeling and Control}. Hoboken, NJ: John Wiley \& Sons, 2006. ISBN 978-0-471-64990-8.
+
+\bibitem{siciliano2009}
+B.~Siciliano, L.~Sciavicco, L.~Villani e G.~Oriolo, \emph{Robotics: Modelling, Planning and Control}. Londres: Springer-Verlag, 2009. ISBN 978-1-84628-641-4.
+
+\bibitem{dandrea1995}
+B.~d'Andréa-Novel, G.~Campion e G.~Bastin, ``Control of Nonholonomic Wheeled Mobile Robots by State Feedback Linearization,'' \emph{The International Journal of Robotics Research}, vol.~14, n.~6, pp.~543--559, 1995. DOI: \texttt{10.1177/027836499501400602}.
+
+\bibitem{oriolo2002}
+G.~Oriolo, A.~De~Luca e M.~Vendittelli, ``WMR Control via Dynamic Feedback Linearization: Design, Implementation, and Experimental Validation,'' \emph{IEEE Transactions on Control Systems Technology}, vol.~10, n.~6, pp.~835--852, nov. 2002. DOI: \texttt{10.1109/TCST.2002.804116}.
+
+\bibitem{hart1968}
+P.~E.~Hart, N.~J.~Nilsson e B.~Raphael, ``A Formal Basis for the Heuristic Determination of Minimum Cost Paths,'' \emph{IEEE Transactions on Systems Science and Cybernetics}, vol.~SSC-4, n.~2, pp.~100--107, jul. 1968. DOI: \texttt{10.1109/TSSC.1968.300136}.
+
+\bibitem{barraquand1991}
+J.~Barraquand e J.-C.~Latombe, ``Robot Motion Planning: A Distributed Representation Approach,'' \emph{The International Journal of Robotics Research}, vol.~10, n.~6, pp.~628--649, dez. 1991. DOI: \texttt{10.1177/027836499101000604}.
+
+\bibitem{kamon1998}
+I.~Kamon, E.~Rimon e E.~Rivlin, ``TangentBug: A Range-Sensor-Based Navigation Algorithm,'' \emph{The International Journal of Robotics Research}, vol.~17, n.~9, pp.~934--953, set. 1998. DOI: \texttt{10.1177/027836499801700903}.
+
+\bibitem{borenstein1991}
+J.~Borenstein e Y.~Koren, ``The Vector Field Histogram -- Fast Obstacle Avoidance for Mobile Robots,'' \emph{IEEE Transactions on Robotics and Automation}, vol.~7, n.~3, pp.~278--288, jun. 1991. DOI: \texttt{10.1109/70.88137}.
+
+\bibitem{macenski2021}
+S.~Macenski e I.~Jambrecic, ``SLAM Toolbox: SLAM for the dynamic world,'' \emph{Journal of Open Source Software}, vol.~6, n.~61, p.~2783, 2021. DOI: \texttt{10.21105/joss.02783}.
+
+\bibitem{macenski2022}
+S.~Macenski, T.~Foote, B.~Gerkey, C.~Lalancette e W.~Woodall, ``Robot Operating System 2: Design, architecture, and uses in the wild,'' \emph{Science Robotics}, vol.~7, n.~66, eabm6074, maio 2022. DOI: \texttt{10.1126/scirobotics.abm6074}.
+
+\end{thebibliography}
+
+% ==============================================================================
+% APÊNDICE A: PARÂMETROS CONSOLIDADOS E REPRODUÇÃO
+% ==============================================================================
+\clearpage
+\appendix
+\section{Parâmetros Consolidados, Registros e Reprodução}\label{ap:parametros}
+
+A Tabela~\ref{tab:ap_params} consolida os parâmetros de controle, planejamento e percepção empregados nos pacotes \texttt{rm\_parte1\_jean}, \texttt{rm\_parte2\_jean} e \texttt{rm\_parte3\_jean}.
+
+\begin{table}[H]
+\centering
+\caption{Resumo dos parâmetros de controle, planejamento e percepção utilizados nas três etapas.}
+\label{tab:ap_params}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabularx}{\textwidth}{@{}p{3.10cm}p{5.45cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Pacote} & \textbf{Parâmetro} & \textbf{Valor} \\
+\midrule
+\texttt{rm\_parte1\_jean} & Ponto deslocado ($d$), ganhos ($k_x, k_y$) & $0{,}15\;\mathrm{m}$, $2{,}0\;\mathrm{s}^{-1}$ \\
+                          & Limites $(v_{\max}, \omega_{\max})$, taxa & $0{,}55\;\mathrm{m/s}$, $2{,}40\;\mathrm{rad/s}$, $50\;\mathrm{Hz}$ \\
+                          & Amplitude das trajetórias ($A$) & $3{,}0\;\mathrm{m}$ \\
+\midrule
+\texttt{rm\_parte2\_jean} & Grade SLAM e resolução ($\Delta s$) & $220 \times 220$ células, $0{,}05\;\mathrm{m/cel}$ \\
+                          & Raio de inflação $C$-Space ($R_{\mathrm{inf}}$) & $0{,}37\;\mathrm{m}$ \\
+                          & Reamostragem e \textit{lookahead} & $0{,}04\;\mathrm{m}$ e $0{,}14\;\mathrm{m}$ \\
+                          & Controlador ($d, k_p, v_{\max}, \omega_{\max}$) & $0{,}15\;\mathrm{m}$, $2{,}2\;\mathrm{s}^{-1}$, $0{,}50\;\mathrm{m/s}$, $2{,}40\;\mathrm{rad/s}$ \\
+\midrule
+\texttt{rm\_parte3\_jean} & Janela LiDAR e filtro \textit{outlier} & $[0{,}12;\; 1{,}99]\;\mathrm{m}$, $r_{\mathrm{out}} = 0{,}28\;\mathrm{m}$ \\
+                          & Agrupamento euclidiano ($\varepsilon$, mín.) & $0{,}25\;\mathrm{m}$, $3$ pontos \\
+                          & Corredores polares ($M, R_{\mathrm{seg}}$, limiar) & $72$ direções, $0{,}35\;\mathrm{m}$, $0{,}42\;\mathrm{m}$ \\
+                          & Contorno \textit{TangentBug} ($d_{\mathrm{wall}}, \delta$) & $0{,}58\;\mathrm{m}$, $0{,}28\;\mathrm{m}$ \\
+                          & Controlador ($d, k_p, v_{\max}, \omega_{\max}$) & $0{,}15\;\mathrm{m}$, $1{,}8\;\mathrm{s}^{-1}$, $0{,}48\;\mathrm{m/s}$, $2{,}20\;\mathrm{rad/s}$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+A Tabela~\ref{tab:ap_arquivos} lista os scripts de execução automatizada e os registros audiovisuais e de telemetria produzidos para cada etapa, executáveis a partir da raiz do \textit{workspace} após carregar o ambiente ROS~2 Jazzy e Gazebo Harmonic.
+
+\begin{table}[H]
+\centering
+\caption{Scripts de reprodução e registros experimentais gerados para cada etapa.}
+\label{tab:ap_arquivos}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}p{2.35cm}p{6.45cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Etapa / Ensaio} & \textbf{Comando de Reprodução} & \textbf{Registros Gerados (Vídeo e Playback 3D)} \\
+\midrule
+Parte I (5 curvas) & \texttt{python3 run\_parte1\_jean.py} & \texttt{simulacao\_parte1\_jean.mp4} e \texttt{gz\_log\_parte1\_jean/state.tlog} \\
+Parte I (fora da curva) & \texttt{python3 run\_parte1\_jean\_fora\_trajetoria.py} & \texttt{simulacao\_parte1\_jean\_fora\_trajetoria.mp4} e \texttt{state.tlog} \\
+Parte II (SLAM + 10 pts) & \texttt{python3 run\_parte2\_jean.py} & \texttt{simulacao\_parte2\_jean.mp4} e \texttt{gz\_log\_parte2\_jean/state.tlog} \\
+Parte III (3 ensaios) & \texttt{python3 run\_parte3\_jean.py} & \texttt{simulacao\_parte3\_jean.mp4} e \texttt{gz\_log\_parte3\_jean\_ensaio\{1,2,3\}/state.tlog} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\end{document}

@@ -1,0 +1,80 @@
+[
+  {
+    "trial_id": 1,
+    "title": "Ensaio 1 — Cenário A (Diagonal SO → NE)",
+    "scenario": "A",
+    "start_xy": [
+      -4.0,
+      -3.8
+    ],
+    "goal_xy": [
+      3.8,
+      3.8
+    ],
+    "success": true,
+    "nav_time_s": 27.11,
+    "path_length_m": 11.257,
+    "straight_line_m": 10.89,
+    "detour_ratio": 1.034,
+    "final_dist_to_goal_m": 0.1431,
+    "min_lidar_dist_m": 0.474,
+    "min_ultra_dist_m": 0.488,
+    "contour_time_pct": 42.88,
+    "collisions": 0,
+    "max_clusters_seen": 3,
+    "perceived_cloud_points_accum": 4680,
+    "tlog_path": "/home/victorya/robotica_wsV13/gz_log_parte3_jean_ensaio1/state.tlog"
+  },
+  {
+    "trial_id": 2,
+    "title": "Ensaio 2 — Cenário A (Novo Início/Meta SE → NO)",
+    "scenario": "A",
+    "start_xy": [
+      3.8,
+      -3.5
+    ],
+    "goal_xy": [
+      -3.8,
+      3.6
+    ],
+    "success": true,
+    "nav_time_s": 32.08,
+    "path_length_m": 13.247,
+    "straight_line_m": 10.4,
+    "detour_ratio": 1.274,
+    "final_dist_to_goal_m": 0.1489,
+    "min_lidar_dist_m": 0.418,
+    "min_ultra_dist_m": 0.356,
+    "contour_time_pct": 52.37,
+    "collisions": 0,
+    "max_clusters_seen": 4,
+    "perceived_cloud_points_accum": 6353,
+    "tlog_path": "/home/victorya/robotica_wsV13/gz_log_parte3_jean_ensaio2/state.tlog"
+  },
+  {
+    "trial_id": 3,
+    "title": "Ensaio 3 — Cenário B (Nova Disposição: Armadilha em U)",
+    "scenario": "B",
+    "start_xy": [
+      -3.8,
+      0.0
+    ],
+    "goal_xy": [
+      3.8,
+      0.0
+    ],
+    "success": true,
+    "nav_time_s": 38.22,
+    "path_length_m": 15.37,
+    "straight_line_m": 7.6,
+    "detour_ratio": 2.022,
+    "final_dist_to_goal_m": 0.1547,
+    "min_lidar_dist_m": 0.455,
+    "min_ultra_dist_m": 0.398,
+    "contour_time_pct": 72.07,
+    "collisions": 0,
+    "max_clusters_seen": 5,
+    "perceived_cloud_points_accum": 9005,
+    "tlog_path": "/home/victorya/robotica_wsV13/gz_log_parte3_jean_ensaio3/state.tlog"
+  }
+]

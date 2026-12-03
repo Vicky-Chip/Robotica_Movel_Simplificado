@@ -1,0 +1,40 @@
+{
+  "experiment": "Condição Inicial Fora da Trajetória de Referência",
+  "trajectory": "Traj. 3: Harmônica (A cos t, A sen 3t) com mudança de curvatura",
+  "amplitude_m": 3.0,
+  "control_point_d_m": 0.15,
+  "initial_center_xy_m": [
+    0.0,
+    -0.0
+  ],
+  "initial_pd_xy_m": [
+    0.15,
+    -0.0
+  ],
+  "initial_ref_xy_m": [
+    3.0,
+    0.0
+  ],
+  "initial_error_pd_m": 2.85,
+  "settling_time_5cm_s": 6.8,
+  "saturation_duration_approx_s": 6.28,
+  "saturation_fraction_pct": 3.52,
+  "full_run": {
+    "duration_s": 179.5,
+    "rmse_pd_m": 0.3095,
+    "max_err_pd_m": 2.85,
+    "mean_err_pd_m": 0.0554
+  },
+  "steady_state": {
+    "start_s": 15.0,
+    "rmse_pd_mm": 5.08,
+    "max_err_pd_mm": 24.08,
+    "mean_err_pd_mm": 4.61,
+    "rmse_center_mm": 145.47
+  },
+  "control_peaks": {
+    "max_abs_v_mps": 0.55,
+    "max_abs_w_radps": 0.4947
+  },
+  "collisions": 0
+}

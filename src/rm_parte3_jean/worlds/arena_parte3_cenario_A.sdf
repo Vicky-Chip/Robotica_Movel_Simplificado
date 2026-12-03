@@ -1,0 +1,228 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <world name="arena_parte3_obstaculos">
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-contact-system" name="gz::sim::systems::Contact"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+
+    <light type="directional" name="sun">
+      <pose>0 0 10 0 0 0</pose>
+      <direction>-0.5 0.1 -0.9</direction>
+      <diffuse>0.85 0.85 0.85 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+    </light>
+
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="ground">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>12 12</size></plane></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><plane><normal>0 0 1</normal><size>12 12</size></plane></geometry>
+          <material>
+            <ambient>0.88 0.88 0.88 1</ambient>
+            <diffuse>0.88 0.88 0.88 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Paredes perimetrais da Arena 10x10m -->
+    <model name="north_wall"><static>true</static><pose>0 4.9 0.5 0 0 0</pose>
+      <link name="wall">
+        <collision name="collision"><geometry><box><size>10 0.2 1</size></box></geometry></collision>
+        <sensor name="contact_sensor" type="contact"><always_on>true</always_on><update_rate>20</update_rate><topic>/rm_bot/contacts</topic><contact><collision>collision</collision></contact></sensor>
+        <visual name="visual"><geometry><box><size>10 0.2 1</size></box></geometry><material><ambient>0.35 0.35 0.38 1</ambient><diffuse>0.42 0.42 0.46 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="south_wall"><static>true</static><pose>0 -4.9 0.5 0 0 0</pose>
+      <link name="wall">
+        <collision name="collision"><geometry><box><size>10 0.2 1</size></box></geometry></collision>
+        <sensor name="contact_sensor" type="contact"><always_on>true</always_on><update_rate>20</update_rate><topic>/rm_bot/contacts</topic><contact><collision>collision</collision></contact></sensor>
+        <visual name="visual"><geometry><box><size>10 0.2 1</size></box></geometry><material><ambient>0.35 0.35 0.38 1</ambient><diffuse>0.42 0.42 0.46 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="east_wall"><static>true</static><pose>4.9 0 0.5 0 0 0</pose>
+      <link name="wall">
+        <collision name="collision"><geometry><box><size>0.2 10 1</size></box></geometry></collision>
+        <sensor name="contact_sensor" type="contact"><always_on>true</always_on><update_rate>20</update_rate><topic>/rm_bot/contacts</topic><contact><collision>collision</collision></contact></sensor>
+        <visual name="visual"><geometry><box><size>0.2 10 1</size></box></geometry><material><ambient>0.35 0.35 0.38 1</ambient><diffuse>0.42 0.42 0.46 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="west_wall"><static>true</static><pose>-4.9 0 0.5 0 0 0</pose>
+      <link name="wall">
+        <collision name="collision"><geometry><box><size>0.2 10 1</size></box></geometry></collision>
+        <sensor name="contact_sensor" type="contact"><always_on>true</always_on><update_rate>20</update_rate><topic>/rm_bot/contacts</topic><contact><collision>collision</collision></contact></sensor>
+        <visual name="visual"><geometry><box><size>0.2 10 1</size></box></geometry><material><ambient>0.35 0.35 0.38 1</ambient><diffuse>0.42 0.42 0.46 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- ========================================================================= -->
+    <!-- 6 OBSTÁCULOS FIXOS DE FORMATOS VARIADOS INTERCEPTANDO AS 5 TRAJETÓRIAS    -->
+    <!-- ========================================================================= -->
+
+    <!-- 1) Coluna Cilíndrica em (0.0, 3.0) -->
+    <model name="obs_cilindro">
+      <static>true</static>
+      <pose>0.0 3.0 0.40 0 0 0</pose>
+      <link name="body">
+        <collision name="collision">
+          <geometry><cylinder><radius>0.30</radius><length>0.80</length></cylinder></geometry>
+        </collision>
+        <sensor name="contact_sensor" type="contact">
+          <always_on>true</always_on><update_rate>20</update_rate>
+          <topic>/rm_bot/contacts</topic>
+          <contact><collision>collision</collision></contact>
+        </sensor>
+        <visual name="visual">
+          <geometry><cylinder><radius>0.30</radius><length>0.80</length></cylinder></geometry>
+          <material>
+            <ambient>0.12 0.35 0.68 1</ambient>
+            <diffuse>0.18 0.45 0.78 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- 2) Caixa Cúbica em (-3.0, 0.0) -->
+    <model name="obs_cubo">
+      <static>true</static>
+      <pose>-3.0 0.0 0.30 0 0 0</pose>
+      <link name="body">
+        <collision name="collision">
+          <geometry><box><size>0.50 0.50 0.60</size></box></geometry>
+        </collision>
+        <sensor name="contact_sensor" type="contact">
+          <always_on>true</always_on><update_rate>20</update_rate>
+          <topic>/rm_bot/contacts</topic>
+          <contact><collision>collision</collision></contact>
+        </sensor>
+        <visual name="visual">
+          <geometry><box><size>0.50 0.50 0.60</size></box></geometry>
+          <material>
+            <ambient>0.75 0.32 0.08 1</ambient>
+            <diffuse>0.90 0.45 0.15 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- 3) Barreira Retangular Inclinada em (1.40, -2.20), yaw = 0.60 rad -->
+    <model name="obs_barreira">
+      <static>true</static>
+      <pose>1.40 -2.20 0.325 0 0 0.60</pose>
+      <link name="body">
+        <collision name="collision">
+          <geometry><box><size>0.82 0.22 0.65</size></box></geometry>
+        </collision>
+        <sensor name="contact_sensor" type="contact">
+          <always_on>true</always_on><update_rate>20</update_rate>
+          <topic>/rm_bot/contacts</topic>
+          <contact><collision>collision</collision></contact>
+        </sensor>
+        <visual name="visual">
+          <geometry><box><size>0.82 0.22 0.65</size></box></geometry>
+          <material>
+            <ambient>0.68 0.12 0.16 1</ambient>
+            <diffuse>0.82 0.18 0.22 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- 4) Prisma Losangular (45 graus) em (-1.50, -1.80) -->
+    <model name="obs_losango">
+      <static>true</static>
+      <pose>-1.50 -1.80 0.35 0 0 0.785398</pose>
+      <link name="body">
+        <collision name="collision">
+          <geometry><box><size>0.48 0.48 0.70</size></box></geometry>
+        </collision>
+        <sensor name="contact_sensor" type="contact">
+          <always_on>true</always_on><update_rate>20</update_rate>
+          <topic>/rm_bot/contacts</topic>
+          <contact><collision>collision</collision></contact>
+        </sensor>
+        <visual name="visual">
+          <geometry><box><size>0.48 0.48 0.70</size></box></geometry>
+          <material>
+            <ambient>0.75 0.55 0.08 1</ambient>
+            <diffuse>0.88 0.68 0.12 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- 5) Domo Esférico em (1.80, 2.40) -->
+    <model name="obs_esfera">
+      <static>true</static>
+      <pose>1.80 2.40 0.22 0 0 0</pose>
+      <link name="body">
+        <collision name="collision">
+          <geometry><sphere><radius>0.35</radius></sphere></geometry>
+        </collision>
+        <sensor name="contact_sensor" type="contact">
+          <always_on>true</always_on><update_rate>20</update_rate>
+          <topic>/rm_bot/contacts</topic>
+          <contact><collision>collision</collision></contact>
+        </sensor>
+        <visual name="visual">
+          <geometry><sphere><radius>0.35</radius></sphere></geometry>
+          <material>
+            <ambient>0.46 0.20 0.62 1</ambient>
+            <diffuse>0.58 0.28 0.76 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- 6) Bloco Angular em L em (-1.80, 1.80), yaw = -0.35 rad -->
+    <model name="obs_bloco_L">
+      <static>true</static>
+      <pose>-1.80 1.80 0.30 0 0 -0.35</pose>
+      <link name="body">
+        <collision name="collision_a">
+          <pose>0.0 0.16 0.0 0 0 0</pose>
+          <geometry><box><size>0.56 0.18 0.60</size></box></geometry>
+        </collision>
+        <collision name="collision_b">
+          <pose>-0.19 -0.03 0.0 0 0 0</pose>
+          <geometry><box><size>0.18 0.56 0.60</size></box></geometry>
+        </collision>
+        <sensor name="contact_sensor" type="contact">
+          <always_on>true</always_on><update_rate>20</update_rate>
+          <topic>/rm_bot/contacts</topic>
+          <contact>
+            <collision>collision_a</collision>
+            <collision>collision_b</collision>
+          </contact>
+        </sensor>
+        <visual name="visual_a">
+          <pose>0.0 0.16 0.0 0 0 0</pose>
+          <geometry><box><size>0.56 0.18 0.60</size></box></geometry>
+          <material>
+            <ambient>0.10 0.52 0.32 1</ambient>
+            <diffuse>0.16 0.66 0.42 1</diffuse>
+          </material>
+        </visual>
+        <visual name="visual_b">
+          <pose>-0.19 -0.03 0.0 0 0 0</pose>
+          <geometry><box><size>0.18 0.56 0.60</size></box></geometry>
+          <material>
+            <ambient>0.10 0.52 0.32 1</ambient>
+            <diffuse>0.16 0.66 0.42 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>

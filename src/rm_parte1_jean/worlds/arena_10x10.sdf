@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <world name="arena_sem_caixas">
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-contact-system" name="gz::sim::systems::Contact"/>
+
+    <light type="directional" name="sun">
+      <pose>0 0 10 0 0 0</pose>
+      <direction>-0.5 0.1 -0.9</direction>
+      <diffuse>0.85 0.85 0.85 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+    </light>
+
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="ground">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>12 12</size></plane></geometry>
+        </collision>
+        <sensor name="contact_sensor" type="contact">
+          <always_on>true</always_on><update_rate>20</update_rate>
+          <topic>/rm_bot/contacts</topic>
+          <contact><collision>collision</collision></contact>
+        </sensor>
+        <visual name="visual">
+          <geometry><plane><normal>0 0 1</normal><size>12 12</size></plane></geometry>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Paredes perimetrais da Arena 10x10m (sem nenhum obstáculo interno) -->
+    <model name="north_wall"><static>true</static><pose>0 4.9 0.5 0 0 0</pose>
+      <link name="wall"><collision name="collision"><geometry><box><size>10 0.2 1</size></box></geometry></collision><sensor name="contact_sensor" type="contact"><always_on>true</always_on><update_rate>20</update_rate><topic>/rm_bot/contacts</topic><contact><collision>collision</collision></contact></sensor><visual name="visual"><geometry><box><size>10 0.2 1</size></box></geometry></visual></link>
+    </model>
+    <model name="south_wall"><static>true</static><pose>0 -4.9 0.5 0 0 0</pose>
+      <link name="wall"><collision name="collision"><geometry><box><size>10 0.2 1</size></box></geometry></collision><sensor name="contact_sensor" type="contact"><always_on>true</always_on><update_rate>20</update_rate><topic>/rm_bot/contacts</topic><contact><collision>collision</collision></contact></sensor><visual name="visual"><geometry><box><size>10 0.2 1</size></box></geometry></visual></link>
+    </model>
+    <model name="east_wall"><static>true</static><pose>4.9 0 0.5 0 0 0</pose>
+      <link name="wall"><collision name="collision"><geometry><box><size>0.2 10 1</size></box></geometry></collision><sensor name="contact_sensor" type="contact"><always_on>true</always_on><update_rate>20</update_rate><topic>/rm_bot/contacts</topic><contact><collision>collision</collision></contact></sensor><visual name="visual"><geometry><box><size>0.2 10 1</size></box></geometry></visual></link>
+    </model>
+    <model name="west_wall"><static>true</static><pose>-4.9 0 0.5 0 0 0</pose>
+      <link name="wall"><collision name="collision"><geometry><box><size>0.2 10 1</size></box></geometry></collision><sensor name="contact_sensor" type="contact"><always_on>true</always_on><update_rate>20</update_rate><topic>/rm_bot/contacts</topic><contact><collision>collision</collision></contact></sensor><visual name="visual"><geometry><box><size>0.2 10 1</size></box></geometry></visual></link>
+    </model>
+  </world>
+</sdf>

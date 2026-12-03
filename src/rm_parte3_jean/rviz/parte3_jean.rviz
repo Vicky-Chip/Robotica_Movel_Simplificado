@@ -1,0 +1,65 @@
+Panels:
+  - Class: rviz_common/Displays
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Fixed Frame: odom
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Plane Cell Count: 20
+      Cell Size: 0.5
+    - Class: rviz_default_plugins/RobotModel
+      Name: RobotModel
+      Enabled: true
+      Description Topic:
+        Value: /robot_description
+    - Class: rviz_default_plugins/LaserScan
+      Name: LiDAR_Bruto
+      Enabled: true
+      Topic:
+        Value: /scan
+      Size (m): 0.03
+      Color Transformer: FlatColor
+      Color: 160; 160; 160
+    - Class: rviz_default_plugins/PointCloud2
+      Name: NuvemProcessada_Local_Clusters
+      Enabled: true
+      Topic:
+        Value: /parte3_jean/cloud_local
+      Size (m): 0.06
+      Color Transformer: Intensity
+    - Class: rviz_default_plugins/PointCloud2
+      Name: NuvemPercebida_Global
+      Enabled: true
+      Topic:
+        Value: /parte3_jean/cloud_world
+      Size (m): 0.045
+      Color Transformer: FlatColor
+      Color: 20; 20; 20
+    - Class: rviz_default_plugins/Path
+      Name: PercursoRobo
+      Enabled: true
+      Color: 0; 115; 230
+      Topic:
+        Value: /parte3_jean/robot_path
+    - Class: rviz_default_plugins/Pose
+      Name: Meta
+      Enabled: true
+      Color: 40; 200; 70
+      Topic:
+        Value: /parte3_jean/goal_pose
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 13.0
+      Pitch: 1.25
+      Yaw: 1.57
+      Focal Point:
+        X: 0.0
+        Y: 0.0
+        Z: 0.0
+Window Geometry:
+  Width: 1280
+  Height: 860

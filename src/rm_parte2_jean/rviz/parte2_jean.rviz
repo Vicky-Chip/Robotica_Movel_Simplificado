@@ -1,0 +1,94 @@
+Panels:
+  - Class: rviz_common/Displays
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Fixed Frame: map
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/SetInitialPose
+      Topic:
+        Value: /initialpose
+    - Class: rviz_default_plugins/GoalPose
+      Topic:
+        Value: /goal_pose
+    - Class: rviz_default_plugins/PublishPoint
+      Single click: true
+      Topic:
+        Value: /clicked_point
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Plane Cell Count: 20
+      Cell Size: 0.5
+    - Class: rviz_default_plugins/Map
+      Name: MapaInfladoCSpace
+      Enabled: true
+      Alpha: 0.75
+      Topic:
+        Value: /parte2_jean/inflated_map
+    - Class: rviz_default_plugins/Map
+      Name: MapaSLAM
+      Enabled: true
+      Alpha: 0.85
+      Topic:
+        Value: /map
+    - Class: rviz_default_plugins/RobotModel
+      Name: RobotModel
+      Enabled: true
+      Description Topic:
+        Value: /robot_description
+    - Class: rviz_default_plugins/LaserScan
+      Name: LiDAR_2m
+      Enabled: true
+      Topic:
+        Value: /scan
+      Size (m): 0.045
+      Color Transformer: FlatColor
+      Color: 255; 40; 40
+    - Class: rviz_default_plugins/Path
+      Name: TrajetoriaPlanejada_AStar
+      Enabled: true
+      Color: 0; 110; 255
+      Topic:
+        Value: /parte2_jean/astar_path
+    - Class: rviz_default_plugins/Path
+      Name: TrajetoriaPlanejada_Wavefront
+      Enabled: true
+      Color: 255; 60; 0
+      Topic:
+        Value: /parte2_jean/wavefront_path
+    - Class: rviz_default_plugins/Path
+      Name: Executado_AStar
+      Enabled: true
+      Color: 0; 210; 255
+      Topic:
+        Value: /parte2_jean/robot_path_astar
+    - Class: rviz_default_plugins/Path
+      Name: Executado_Wavefront
+      Enabled: true
+      Color: 255; 200; 0
+      Topic:
+        Value: /parte2_jean/robot_path_wavefront
+    - Class: rviz_default_plugins/Pose
+      Name: PontoDeInteresse
+      Enabled: true
+      Color: 40; 200; 70
+      Topic:
+        Value: /parte2_jean/goal_pose
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 13.0
+      Pitch: 1.25
+      Yaw: 1.57
+      Focal Point:
+        X: 0.0
+        Y: 0.0
+        Z: 0.0
+Window Geometry:
+  Width: 1280
+  Height: 860

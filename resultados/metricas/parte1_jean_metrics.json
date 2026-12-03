@@ -1,0 +1,51 @@
+{
+  "controller": "Feedback Linearization (Lookahead Point d)",
+  "control_point_d_m": 0.15,
+  "sim_time_s": 1056.26,
+  "collisions": 0,
+  "trajectories": {
+    "1": {
+      "name": "Traj. 1: cos(5t), sen(3t)",
+      "rmse_pd_mm": 7.26,
+      "max_pd_mm": 79.73,
+      "mean_pd_mm": 5.58,
+      "rmse_center_mm": 144.9,
+      "samples": 14238
+    },
+    "2": {
+      "name": "Traj. 2: cos(3t), sen(5t)",
+      "rmse_pd_mm": 6.74,
+      "max_pd_mm": 55.65,
+      "mean_pd_mm": 5.37,
+      "rmse_center_mm": 145.06,
+      "samples": 14321
+    },
+    "3": {
+      "name": "Traj. 3: cos(t), sen(3t)",
+      "rmse_pd_mm": 5.86,
+      "max_pd_mm": 39.47,
+      "mean_pd_mm": 4.93,
+      "rmse_center_mm": 145.29,
+      "samples": 8548
+    },
+    "4": {
+      "name": "Traj. 4: cos(3t), sen(t)",
+      "rmse_pd_mm": 6.01,
+      "max_pd_mm": 43.71,
+      "mean_pd_mm": 4.9,
+      "rmse_center_mm": 145.71,
+      "samples": 8564
+    },
+    "5": {
+      "name": "Traj. 5: cos(t), sen(t)",
+      "rmse_pd_mm": 7.45,
+      "max_pd_mm": 28.34,
+      "mean_pd_mm": 6.75,
+      "rmse_center_mm": 143.54,
+      "samples": 3103
+    }
+  },
+  "global_rmse_pd_mm": 6.68,
+  "global_mean_pd_mm": 5.36,
+  "global_max_pd_mm": 79.73
+}

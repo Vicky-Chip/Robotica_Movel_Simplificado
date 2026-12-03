@@ -1,0 +1,558 @@
+\documentclass[aspectratio=169]{beamer}
+
+% Pacotes básicos (template institucional UFCIMG)
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\newcommand{\sen}{\operatorname{sen}}
+\usepackage[brazil]{babel}
+\usepackage{amsmath, amsfonts, amssymb}
+\usepackage{bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{multicol}
+\usepackage{multimedia}
+\usepackage{ragged2e}
+\usepackage{tikz}
+
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, fit, backgrounds}
+
+% Tema do Beamer
+\usetheme{JuanLesPins}
+
+% Limpeza de ícones de navegação e bibliografia numerada
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{bibliography item}{\insertbiblabel}
+
+% Contador de slides a partir da primeira seção (exclui Capa e Roteiro)
+\addtobeamertemplate{background}{}{%
+    \ifnum\value{section}>0
+        \begin{tikzpicture}[remember picture, overlay]
+            \node[anchor=south east, xshift=-0.12cm, yshift=0.08cm] at (current page.south east) {
+                \color{darkgray}\scriptsize\textbf{%
+                    \number\numexpr\insertframenumber-2\relax\,/\,\number\numexpr\inserttotalframenumber-2\relax
+                }
+            };
+        \end{tikzpicture}
+    \fi
+}
+
+% Informações da apresentação
+\title[\texorpdfstring{\textbf{Trabalho Final de Robótica Móvel}}{Trabalho Final de Robotica Movel}]{\textbf{Trabalho Final de Robótica Móvel}}
+\subtitle{Controle de Trajetória, Navegação em Ambientes Conhecidos e Navegação Autônoma com LiDAR}
+\author[Victorya Oliveira e Gabriel Andrade]{%
+    Victorya Tavares Barreto Duarte de Oliveira \texorpdfstring{\\}{ e }%
+    Gabriel Silveira Andrade%
+}
+\institute{\bf UFCIMG | Campus V | Divinópolis-MG \\ Engenharia Mecatrônica}
+\date{1 de dezembro de 2026}
+
+\begin{document}
+
+% ==============================================================================
+% CAPA (Frame 1 — fora da numeração)
+% ==============================================================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ==============================================================================
+% ROTEIRO (Frame 2 — fora da numeração)
+% ==============================================================================
+\begin{frame}{Roteiro da Apresentação}
+    \begin{columns}[c]
+        \begin{column}{0.38\textwidth}
+            \tableofcontents
+        \end{column}
+        \begin{column}{0.59\textwidth}
+            \centering
+            \begin{tikzpicture}[
+                box/.style={rectangle, draw=blue!55!black, line width=0.7pt, rounded corners=3pt, align=center, font=\scriptsize, fill=blue!4, text width=6.7cm, minimum height=0.82cm, inner sep=4pt},
+                core/.style={box, fill=blue!12, line width=0.9pt},
+                arr/.style={-{Stealth[length=2.1mm]}, line width=0.75pt, draw=blue!55!black}
+            ]
+                \node[core] (base) {\textbf{Plataforma Única \texttt{rm\_bot}} (ROS~2 + Gazebo)\\LiDAR $2{,}0\;\mathrm{m}$ \textbar\ 3 Ultrassons\\Controle $M(\theta)^{-1}$ ($d=0{,}15\;\mathrm{m}$)};
+                \node[box, below=0.30cm of base] (p1) {\textbf{Parte I: Controle de Trajetória}\\5 curvas fechadas + ensaio fora da curva ($e_0 = 2{,}85\;\mathrm{m}$)};
+                \node[box, below=0.28cm of p1] (p2) {\textbf{Parte II: Ambientes Conhecidos}\\SLAM + $C$-Space ($0{,}37\;\mathrm{m}$) + $A^*$ vs Wavefront ($10$ pontos)};
+                \node[box, below=0.28cm of p2] (p3) {\textbf{Parte III: Ambientes Desconhecidos}\\Nuvem \texttt{PointCloud2} + \textit{Clustering}\\+ \textit{TangentBug} ($3$ ensaios)};
+
+                \draw[arr] (base) -- (p1);
+                \draw[arr] (p1) -- (p2);
+                \draw[arr] (p2) -- (p3);
+            \end{tikzpicture}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SEÇÃO 1: PLATAFORMA
+% ==============================================================================
+\section{Plataforma}
+
+\begin{frame}{Plataforma \texttt{rm\_bot} e Arquitetura Integrada}
+    \begin{columns}[c]
+        \begin{column}{0.40\textwidth}
+            \footnotesize
+            \begin{itemize}\setlength\itemsep{6pt}
+                \item \textbf{Robô diferencial:} $r = 0{,}0345\;\mathrm{m}$, $L = 0{,}1836\;\mathrm{m}$, massa $1{,}74\;\mathrm{kg}$~\cite{siegwart2011}.
+                \item \textbf{Física realista:} \texttt{DiffDrive} ($a_{\max} = 1{,}5\;\mathrm{m/s^2}$, $\alpha_{\max} = 3{,}0\;\mathrm{rad/s^2}$), passo $1\;\mathrm{ms}$.
+                \item \textbf{LiDAR 2D:} $360^\circ$, $360$ feixes, alcance $[0{,}12;\; 2{,}0]\;\mathrm{m}$ a $12\;\mathrm{Hz}$.
+                \item \textbf{Apoio:} 3 ultrassons ($1{,}5\;\mathrm{m}$), odometria ($50\;\mathrm{Hz}$) e contato físico \texttt{/rm\_bot/contacts}.
+                \item \textbf{Pilha:} ROS~2 Jazzy + Gazebo Harmonic~\cite{macenski2022}.
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.58\textwidth}
+            \centering
+            \begin{tikzpicture}[
+                scale=0.86, transform shape,
+                box/.style={rectangle, draw=black!80, line width=0.65pt, rounded corners=2pt, align=center, font=\scriptsize, minimum height=0.80cm, inner sep=4pt, fill=white},
+                core/.style={box, fill=blue!9, draw=blue!55!black, line width=0.85pt},
+                part/.style={box, text width=2.48cm, minimum height=2.35cm, fill=black!3},
+                darr/.style={{Stealth[length=1.9mm]}-{Stealth[length=1.9mm]}, line width=0.65pt}
+            ]
+                \node[core, text width=8.2cm] (gz) {\textbf{Gazebo Harmonic} (\texttt{rm\_bot} + Sensores + Contato)};
+                \node[box, below=0.45cm of gz, text width=8.2cm] (br) {\textbf{\texttt{ros\_gz\_bridge}} (\texttt{/odom}, \texttt{/scan}, \texttt{/cmd\_vel}, \texttt{/contacts})};
+
+                \node[part, below=0.50cm of br] (p2) {\textbf{Parte II}\\SLAM + $C$-Space\\$A^*$ vs Wavefront\\[4pt]\textbf{$M(\theta)^{-1}$}\\($d=0{,}15\;\mathrm{m}$)};
+                \node[part, left=0.22cm of p2] (p1) {\textbf{Parte I}\\5 Curvas\\+ Fora da Curva\\[4pt]\textbf{$M(\theta)^{-1}$}\\($d=0{,}15\;\mathrm{m}$)};
+                \node[part, right=0.22cm of p2] (p3) {\textbf{Parte III}\\\texttt{PointCloud2}\\Corredores + Bug\\[4pt]\textbf{$M(\theta)^{-1}$}\\($d=0{,}15\;\mathrm{m}$)};
+
+                \draw[darr] (gz) -- (br);
+                \draw[darr] (br.south -| p1.north) -- (p1.north);
+                \draw[darr] (br.south) -- (p2.north);
+                \draw[darr] (br.south -| p3.north) -- (p3.north);
+            \end{tikzpicture}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SEÇÃO 2: PARTE I
+% ==============================================================================
+\section{Parte I}
+
+\begin{frame}{Parte I: Controle por Linearização de Ponto Deslocado}
+    \begin{columns}[c]
+        \begin{column}{0.44\textwidth}
+            \centering
+            \begin{tikzpicture}[scale=0.72, transform shape, >=Stealth]
+                \draw[->, line width=0.8pt] (0,0) -- (7.2,0) node[right, font=\small] {$X$};
+                \draw[->, line width=0.8pt] (0,0) -- (0,4.7) node[above, font=\small] {$Y$};
+                \node[below left, font=\small] at (0,0) {$O$};
+
+                \coordinate (C) at (2.8, 1.9);
+                \def\ang{30}
+                \def\dlen{1.65}
+
+                \draw[dashed, black!50] (C) -- (2.8, 0) node[below, font=\footnotesize] {$x$};
+                \draw[dashed, black!50] (C) -- (0, 1.9) node[left, font=\footnotesize] {$y$};
+
+                \begin{scope}[shift={(C)}, rotate=\ang]
+                    \draw[fill=blue!7, draw=black, line width=0.8pt, rounded corners=2pt] (-0.52,-0.64) rectangle (1.12,0.64);
+                    \draw[fill=black!75] (-0.28,0.64) rectangle (0.28,0.80);
+                    \draw[fill=black!75] (-0.28,-0.80) rectangle (0.28,-0.64);
+                    \draw[dotted] (0,-0.72) -- (0,0.72);
+                    \draw[<->, line width=0.6pt] (-0.82,-0.72) -- (-0.82,0.72) node[midway, left=2pt, font=\footnotesize] {$L$};
+                    \draw[->, line width=0.8pt] (0,0) -- (2.15,0) node[below right=1pt, font=\footnotesize] {$x_b$};
+                    \draw[<->, line width=0.6pt] (0,-0.32) -- (\dlen,-0.32) node[midway, below=1pt, font=\footnotesize] {$d$};
+                    \draw[->, line width=1.0pt, blue!70!black] (0,0) -- (0.82,0) node[midway, above=1pt, font=\footnotesize] {$v$};
+                    \draw[->, line width=0.7pt, blue!70!black] (0.34,0.16) arc[start angle=25, end angle=130, radius=0.38] node[above=1pt, font=\footnotesize] {$\omega$};
+                \end{scope}
+
+                \draw[dashed, black!55] (C) -- ($(C)+(1.45,0)$);
+                \draw[->, line width=0.7pt] ($(C)+(1.08,0)$) arc[start angle=0, end angle=\ang, radius=1.08];
+                \node[font=\footnotesize] at ($(C)+(1.32,0.31)$) {$\theta$};
+
+                \coordinate (Pd) at ($(C)+(\ang:\dlen)$);
+                \coordinate (Pr) at (5.95, 4.0);
+
+                \fill[black] (C) circle (2.3pt);
+                \node[font=\footnotesize, anchor=north west] (clbl) at ($(C)+(0.40,-0.92)$) {$C(x,y)$};
+                \draw[thin, black!60] (clbl.north west) -- ($(C)+(0.05,-0.06)$);
+
+                \fill[red!75!black] (Pd) circle (2.8pt) node[below right=2pt, font=\footnotesize, red!75!black] {$P_d(x_d, y_d)$};
+                \draw[fill=white, draw=blue!70!black, line width=1.0pt] (Pr) circle (3.0pt) node[above right=1pt, font=\footnotesize] {$P_r(x_r, y_r)$};
+                \draw[->, dashed, line width=0.9pt, red!75!black] (Pd) -- (Pr) node[midway, above left=2pt, font=\footnotesize] {$\bm{e}$};
+                \draw[line width=0.8pt, black!60] (4.1,4.3) .. controls (5.1,4.25) and (5.6,4.15) .. (Pr) .. controls (6.45,3.65) and (6.8,2.9) .. (7.0,2.1);
+            \end{tikzpicture}
+        \end{column}
+        \begin{column}{0.54\textwidth}
+            \footnotesize
+            \textbf{Saída deslocada ($d = 0{,}15\;\mathrm{m}$)}~\cite{dandrea1995, siciliano2009}:
+            \[
+                \begin{bmatrix} \dot{x}_d \\ \dot{y}_d \end{bmatrix}
+                =
+                \underbrace{\begin{bmatrix} \cos\theta & -d\sen\theta \\ \sen\theta & d\cos\theta \end{bmatrix}}_{M(\theta)}
+                \begin{bmatrix} v \\ \omega \end{bmatrix},
+                \quad \det M(\theta) = d \neq 0
+            \]
+            \textbf{Inversão global + controle virtual ($k_x = k_y = 2{,}0\;\mathrm{s}^{-1}$):}
+            \[
+                \begin{bmatrix} v \\ \omega \end{bmatrix}
+                =
+                \begin{bmatrix} \cos\theta & \sen\theta \\ -\frac{\sen\theta}{d} & \frac{\cos\theta}{d} \end{bmatrix}
+                \begin{bmatrix} \dot{x}_r + k_x(x_r - x_d) \\ \dot{y}_r + k_y(y_r - y_d) \end{bmatrix}
+            \]
+            \begin{itemize}\setlength\itemsep{3pt}
+                \item Erro exponencial ideal: $\dot{\bm{e}} + K\bm{e} = \bm{0}$ ($\|\bm{e}\| \to 0$).
+                \item Saturação proporcional preserva direção $\omega/v$ ($v_{\max}=0{,}55\;\mathrm{m/s}$, $\omega_{\max}=2{,}40\;\mathrm{rad/s}$).
+            \end{itemize}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Parte I: Rastreamento de 5 Trajetórias Fechadas}
+    \begin{columns}[c]
+        \begin{column}{0.66\textwidth}
+            \centering
+            \includegraphics[width=\textwidth, height=0.78\textheight, keepaspectratio]{figuras/parte1_jean_consolidado.png}
+        \end{column}
+        \begin{column}{0.32\textwidth}
+            \scriptsize
+            \setlength{\tabcolsep}{3.2pt}
+            \textbf{Resultados ($A = 3{,}0\;\mathrm{m}$):}
+            \vspace{3pt}
+            \begin{tabular}{@{}lcc@{}}
+                \toprule
+                \textbf{Curva} & \textbf{RMSE $P_d$} & \textbf{RMSE $C$} \\
+                \midrule
+                T1 ($5:3$) & $7{,}26\;\mathrm{mm}$ & $144{,}9\;\mathrm{mm}$ \\
+                T2 ($3:5$) & $6{,}74\;\mathrm{mm}$ & $145{,}1\;\mathrm{mm}$ \\
+                T3 ($1:3$) & $5{,}86\;\mathrm{mm}$ & $145{,}3\;\mathrm{mm}$ \\
+                T4 ($3:1$) & $6{,}01\;\mathrm{mm}$ & $145{,}7\;\mathrm{mm}$ \\
+                T5 ($1:1$) & $7{,}45\;\mathrm{mm}$ & $143{,}5\;\mathrm{mm}$ \\
+                \midrule
+                \textbf{Global} & \textbf{6,68 mm} & \textbf{145,1 mm} \\
+                \bottomrule
+            \end{tabular}
+            \vspace{6pt}
+            \begin{itemize}\setlength\itemsep{3pt}
+                \item \textbf{0\% saturação} e \textbf{0 colisões}.
+                \item $\mathrm{RMSE}(C) \approx d = 150\;\mathrm{mm}$ (previsto por $P_d$).
+                \item Modelo ($0\;\mathrm{mm}$) vs Gazebo ($6{,}7\;\mathrm{mm}$): inércia, atrito e $50\;\mathrm{Hz}$.
+            \end{itemize}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Parte I: Sinais de Controle e Ensaio Fora da Trajetória}
+    \begin{columns}[t]
+        \begin{column}{0.49\textwidth}
+            \centering
+            \includegraphics[width=\textwidth, height=0.63\textheight, keepaspectratio]{figuras/parte1_jean_controles_posicoes.png}\\[3pt]
+            {\scriptsize\textbf{Posições e comandos $(v, \omega)$:} $\max|v| = 0{,}37\;\mathrm{m/s}$, $\max|\omega| = 1{,}86\;\mathrm{rad/s}$ (sem saturação).}
+        \end{column}
+        \begin{column}{0.49\textwidth}
+            \centering
+            \includegraphics[width=\textwidth, height=0.63\textheight, keepaspectratio]{figuras/parte1_jean_fora_trajetoria.png}\\[3pt]
+            {\scriptsize\textbf{Fora da trajetória (T3, $e_0 = 2{,}85\;\mathrm{m}$):} saturação $6{,}28\;\mathrm{s}$, acomodação $t_s = \mathbf{6{,}80\;\mathrm{s}}$ (ideal estático $5{,}18\;\mathrm{s}$), regime $\mathbf{5{,}08\;\mathrm{mm}}$.}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SEÇÃO 3: PARTE II
+% ==============================================================================
+\section{Parte II}
+
+\begin{frame}{Parte II: Mapa SLAM, Inflação $C$-Space e Busca em Grade}
+    \centering
+    \includegraphics[width=\textwidth, height=0.61\textheight, keepaspectratio]{figuras/parte2_jean_mapa_cspace_expansao.png}
+    \vspace{2pt}
+    \begin{columns}[t]
+        \begin{column}{0.32\textwidth}
+            \scriptsize
+            \textbf{1. Mapa e $C$-Space:} \texttt{slam\_toolbox}~\cite{macenski2021} ($5\;\mathrm{cm}$, LiDAR $2{,}0\;\mathrm{m}$) + dilatação $R_{\mathrm{inf}} = 0{,}37\;\mathrm{m}$~\cite{choset2005}.
+        \end{column}
+        \begin{column}{0.32\textwidth}
+            \scriptsize
+            \textbf{2. Planejadores:} $A^*$ 8-conectado (heurística euclidiana~\cite{hart1968}) vs Wavefront BFS 4-conectado~\cite{barraquand1991}.
+        \end{column}
+        \begin{column}{0.32\textwidth}
+            \scriptsize
+            \textbf{3. Integração:} rota reamostrada ($\Delta s = 4\;\mathrm{cm}$) por arco $s$ + controlador $M(\theta)^{-1}$ ($d = 0{,}15\;\mathrm{m}$).
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Parte II: Execução nos 10 Pontos de Interesse}
+    \begin{columns}[c]
+        \begin{column}{0.54\textwidth}
+            \centering
+            \includegraphics[width=\textwidth, height=0.78\textheight, keepaspectratio]{figuras/parte2_jean_10pontos_trajetorias.png}
+        \end{column}
+        \begin{column}{0.44\textwidth}
+            \fontsize{6.8}{8.2}\selectfont
+            \setlength{\tabcolsep}{2.8pt}
+            \textbf{Consolidado dos 10 Pontos ($0$ colisões):}
+            \vspace{4pt}
+            \begin{tabular}{@{}lcc@{}}
+                \toprule
+                \textbf{Métrica} & \textbf{$A^*$ (8-con.)} & \textbf{Wavefront (4-con.)} \\
+                \midrule
+                Células expand. & \textbf{12.940} & $126.981$ ($9{,}8\times$) \\
+                Tempo plan. & \textbf{422,1 ms} & $3.537{,}3\;\mathrm{ms}$ ($8{,}4\times$) \\
+                Dist. planejada & \textbf{44,08 m} & $52{,}54\;\mathrm{m}$ \\
+                Dist. executada & \textbf{42,20 m} & $48{,}08\;\mathrm{m}$ ($+13{,}9\%$) \\
+                Tempo missão & \textbf{97,9 s} & $127{,}9\;\mathrm{s}$ ($+30{,}6\%$) \\
+                RMSE médio & \textbf{2,85 cm} & $4{,}74\;\mathrm{cm}$ ($+66\%$) \\
+                Folga mín. LiDAR & $0{,}39\;\mathrm{m}$ & $0{,}40\;\mathrm{m}$ \\
+                \bottomrule
+            \end{tabular}
+            \vspace{6pt}
+            \begin{itemize}\setlength\itemsep{3pt}
+                \item $A^*$ (azul) usa diagonais livres; Wavefront (vermelho) impõe degraus ortogonais.
+            \end{itemize}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Parte II: Métricas Comparativas e Efeito no Controle}
+    \begin{columns}[c]
+        \begin{column}{0.63\textwidth}
+            \centering
+            \includegraphics[width=\textwidth, height=0.77\textheight, keepaspectratio]{figuras/parte2_jean_10pontos_metricas.png}
+        \end{column}
+        \begin{column}{0.35\textwidth}
+            \footnotesize
+            \begin{itemize}\setlength\itemsep{6pt}
+                \item \textbf{Eficiência:} heurística do $A^*$ reduz busca em quase $10\times$.
+                \item \textbf{Quinas de $90^\circ$:} degradam seguimento no Wavefront (RMSE $+66\%$; P9 em $33{,}1\;\mathrm{s}$ vs $16{,}0\;\mathrm{s}$).
+                \item \textbf{Dinâmica real:} distância executada é menor que a planejada pela suavização em curvas.
+                \item \textbf{Segurança:} $R_{\mathrm{inf}} = 0{,}37\;\mathrm{m}$ garantiu folga $\ge 0{,}39\;\mathrm{m}$ e $0$ colisões.
+            \end{itemize}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SEÇÃO 4: PARTE III
+% ==============================================================================
+\section{Parte III}
+
+\begin{frame}{Parte III: Percepção por Nuvem de Pontos e Navegação Sem Mapa}
+    \centering
+    \begin{tikzpicture}[
+        node distance=0.22cm,
+        blk/.style={rectangle, draw=blue!55!black, line width=0.7pt, rounded corners=3pt, align=center, font=\scriptsize, fill=blue!5, text width=2.28cm, minimum height=1.65cm, inner sep=3pt},
+        arr/.style={-{Stealth[length=2.0mm]}, line width=0.75pt, draw=blue!55!black}
+    ]
+        \node[blk] (s1) {\textbf{1. LiDAR Bruto}\\\texttt{/scan} ($12\;\mathrm{Hz}$)\\$360$ feixes\\$[0{,}12;\; 2{,}0]\;\mathrm{m}$};
+        \node[blk, right=of s1] (s2) {\textbf{2. Filtragem}\\Remove \texttt{NaN}/$\infty$\\e \textit{outliers}\\($r_{\mathrm{out}} = 0{,}28\;\mathrm{m}$)};
+        \node[blk, right=of s2] (s3) {\textbf{3. \texttt{PointCloud2}}\\2D (\texttt{base\_link})\\\textit{Clustering} BFS\\($\varepsilon = 0{,}25\;\mathrm{m}$)};
+        \node[blk, right=of s3] (s4) {\textbf{4. Decisão Local}\\$72$ corredores\\($R_{\mathrm{seg}} = 0{,}35\;\mathrm{m}$)\\+ \textit{TangentBug}};
+        \node[blk, right=of s4, fill=blue!12] (s5) {\textbf{5. Controle}\\Inversão exata\\$M(\theta)^{-1}$\\($d = 0{,}15\;\mathrm{m}$)};
+
+        \draw[arr] (s1) -- (s2);
+        \draw[arr] (s2) -- (s3);
+        \draw[arr] (s3) -- (s4);
+        \draw[arr] (s4) -- (s5);
+    \end{tikzpicture}
+
+    \vspace{8pt}
+    \begin{columns}[t]
+        \begin{column}{0.48\textwidth}
+            \footnotesize
+            \textbf{Ambiente 100\% desconhecido:}
+            \begin{itemize}\setlength\itemsep{4pt}
+                \item Sem mapa global e sem coordenadas dos obstáculos.
+                \item Usa apenas \texttt{/scan}, ultrassons, \texttt{/odom} e meta $(x_g, y_g)$.
+                \item Transformação $SE(2)$ para \texttt{/parte3\_jean/cloud\_world}.
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.48\textwidth}
+            \footnotesize
+            \textbf{Escape de mínimos locais~\cite{kamon1998, borenstein1991}:}
+            \begin{itemize}\setlength\itemsep{4pt}
+                \item Memoriza distância de entrada $d_{\mathrm{hit}}$ e sentido de contorno.
+                \item Só retorna ao modo livre com linha livre e $d_{\mathrm{meta}} < d_{\mathrm{hit}} - 0{,}28\;\mathrm{m}$.
+                \item Reflexo de emergência via ultrassons ($< 0{,}21\;\mathrm{m}$).
+            \end{itemize}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Parte III: Dados Brutos vs Nuvem de Pontos Processada}
+    \centering
+    \includegraphics[width=\textwidth, height=0.73\textheight, keepaspectratio]{figuras/parte3_jean_nuvem_bruta_vs_processada.png}\\[4pt]
+    {\scriptsize\textbf{Pipeline:} $360$ feixes \texttt{/scan} $\to$ $136$/$126$ pts (\texttt{base\_link}) $\to$ $3$ a $4$ \textit{clusters} $\to$ corredor $\varphi^*$ + $M(\theta)^{-1}$.\par}
+\end{frame}
+
+\begin{frame}{Parte III: Resultados nos 3 Ensaios (Escape da Armadilha em U)}
+    \begin{columns}[c]
+        \begin{column}{0.54\textwidth}
+            \centering
+            \includegraphics[width=\textwidth, height=0.78\textheight, keepaspectratio]{figuras/parte3_jean_ensaios_percursos.png}
+        \end{column}
+        \begin{column}{0.44\textwidth}
+            \fontsize{6.8}{8.2}\selectfont
+            \setlength{\tabcolsep}{2.5pt}
+            \textbf{Métricas (3/3 Sucessos \textbar\ 0 Colisões):}
+            \vspace{4pt}
+            \begin{tabular}{@{}lcccc@{}}
+                \toprule
+                \textbf{Ensaio} & \textbf{Tempo} & \textbf{$L_{\mathrm{exec}}$} & \textbf{Desvio} & \textbf{$d_{\min}$} \\
+                \midrule
+                E1 (A, SO$\to$NE) & $27{,}1\;\mathrm{s}$ & $11{,}26\;\mathrm{m}$ & $1{,}03\times$ & $0{,}47\;\mathrm{m}$ \\
+                E2 (A, SE$\to$NO) & $32{,}1\;\mathrm{s}$ & $13{,}25\;\mathrm{m}$ & $1{,}27\times$ & $0{,}42\;\mathrm{m}$ \\
+                E3 (B, U-Trap) & $38{,}2\;\mathrm{s}$ & $15{,}37\;\mathrm{m}$ & $2{,}02\times$ & $0{,}46\;\mathrm{m}$ \\
+                \bottomrule
+            \end{tabular}
+            \vspace{7pt}
+            \footnotesize
+            \begin{itemize}\setlength\itemsep{4pt}
+                \item \textbf{Variabilidade:} mudou início, meta e disposição dos obstáculos.
+                \item \textbf{Ensaio 3 (U-Trap):} entrou na cavidade, aceitou afastar-se da meta ($72{,}1\%$ em contorno) e escapou sem colisões.
+                \item \textbf{Segurança:} folga LiDAR sempre $\ge 0{,}42\;\mathrm{m}$.
+            \end{itemize}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SEÇÃO 5: SÍNTESE
+% ==============================================================================
+\section{Síntese}
+
+\begin{frame}{Demonstração em Vídeo das Simulações}
+    \vspace{-4pt}
+    \begin{columns}[c]
+        \begin{column}{0.48\textwidth}
+            \centering
+            \movie[width=5.05cm, height=2.52cm, showcontrols, externalviewer]{%
+                \includegraphics[width=5.05cm, height=2.52cm, keepaspectratio]{figuras/poster_p1.jpg}%
+            }{videos/simulacao_parte1_jean.mp4}\\[1pt]
+            {\scriptsize\textbf{Parte I:} 5 trajetórias fechadas (RMSE $6{,}68\;\mathrm{mm}$)\par}
+
+            \vspace{5pt}
+            \movie[width=5.05cm, height=2.52cm, showcontrols, externalviewer]{%
+                \includegraphics[width=5.05cm, height=2.52cm, keepaspectratio]{figuras/poster_p2.jpg}%
+            }{videos/simulacao_parte2_jean.mp4}\\[1pt]
+            {\scriptsize\textbf{Parte II:} SLAM + 10 pontos ($A^*$ vs Wavefront)\par}
+        \end{column}
+        \begin{column}{0.48\textwidth}
+            \centering
+            \movie[width=5.05cm, height=2.52cm, showcontrols, externalviewer]{%
+                \includegraphics[width=5.05cm, height=2.52cm, keepaspectratio]{figuras/poster_p1_fora.jpg}%
+            }{videos/simulacao_parte1_jean_fora_trajetoria.mp4}\\[1pt]
+            {\scriptsize\textbf{Parte I:} Fora da trajetória ($e_0 = 2{,}85\;\mathrm{m}$, $t_s = 6{,}80\;\mathrm{s}$)\par}
+
+            \vspace{5pt}
+            \movie[width=5.05cm, height=2.52cm, showcontrols, externalviewer]{%
+                \includegraphics[width=5.05cm, height=2.52cm, keepaspectratio]{figuras/poster_p3.jpg}%
+            }{videos/simulacao_parte3_jean.mp4}\\[1pt]
+            {\scriptsize\textbf{Parte III:} 3 ensaios sem mapa + escape em U\par}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Limitações Observadas e Aprimoramentos Futuros}
+    \begin{columns}[t]
+        \begin{column}{0.48\textwidth}
+            \begin{block}{Limitações Verificadas}
+                \footnotesize
+                \begin{itemize}\setlength\itemsep{5pt}
+                    \item \textbf{Dinâmica física (Parte I):} atraso de fase em picos de curvatura ($\kappa_{\max} \approx 12\;\mathrm{m}^{-1}$) por inércia e aceleração finita.
+                    \item \textbf{Discretização (Parte II):} quinas de $90^\circ$ do Wavefront elevam erro e tempo; custo de busca cresce com a área.
+                    \item \textbf{Miopia local (Parte III):} alcance de $2{,}0\;\mathrm{m}$ e oclusões geram desvios subótimos ($2{,}02\times$ no U-Trap).
+                    \item \textbf{Sensores reais:} plano único do LiDAR e deriva de odometria em percursos longos.
+                \end{itemize}
+            \end{block}
+        \end{column}
+        \begin{column}{0.48\textwidth}
+            \begin{block}{Possibilidades de Aprimoramento}
+                \footnotesize
+                \begin{itemize}\setlength\itemsep{5pt}
+                    \item \textbf{Perfil de velocidade:} modular $v$ pela curvatura $\kappa(s)$ para reduzir picos de erro.
+                    \item \textbf{Suavização contínua:} ajustar \textit{splines} sobre rotas em grade antes do controlador.
+                    \item \textbf{Replanejamento incremental:} combinar mapa local em voo com $D^*$ Lite na Parte~III.
+                    \item \textbf{Plataforma física:} fundir odometria e IMU (EKF) para robustez fora do simulador.
+                \end{itemize}
+            \end{block}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Conclusões Integradas}
+    \begin{columns}[t]
+        \begin{column}{0.31\textwidth}
+            \begin{block}{Parte I (Controle)}
+                \scriptsize
+                \begin{itemize}\setlength\itemsep{4pt}
+                    \item Linearização $M(\theta)^{-1}$ ($d = 0{,}15\;\mathrm{m}$).
+                    \item RMSE global: \textbf{6,68 mm}.
+                    \item Recuperação de $2{,}85\;\mathrm{m}$ em \textbf{6,80 s}.
+                    \item \textbf{0\% saturação} nas 5 curvas.
+                \end{itemize}
+            \end{block}
+        \end{column}
+        \begin{column}{0.31\textwidth}
+            \begin{block}{Parte II (Conhecido)}
+                \scriptsize
+                \begin{itemize}\setlength\itemsep{4pt}
+                    \item SLAM $5\;\mathrm{cm}$ + $C$-Space $0{,}37\;\mathrm{m}$.
+                    \item $A^*$ expande \textbf{9,8$\times$ menos} que Wavefront.
+                    \item $A^*$ reduz distância em \textbf{13,9\%} e RMSE para \textbf{2,85 cm}.
+                    \item \textbf{10/10 alvos}, \textbf{0 colisões}.
+                \end{itemize}
+            \end{block}
+        \end{column}
+        \begin{column}{0.31\textwidth}
+            \begin{block}{Parte III (Desconhecido)}
+                \scriptsize
+                \begin{itemize}\setlength\itemsep{4pt}
+                    \item \texttt{PointCloud2} + \textit{Clustering} + $72$ corredores.
+                    \item \textit{TangentBug} + $M(\theta)^{-1}$.
+                    \item Escape completo de armadilha em U.
+                    \item \textbf{3/3 ensaios}, \textbf{0 colisões}.
+                \end{itemize}
+            \end{block}
+        \end{column}
+    \end{columns}
+
+    \vspace{10pt}
+    \centering
+    \begin{tikzpicture}
+        \node[rectangle, draw=blue!55!black, fill=blue!6, rounded corners=3pt, text width=12.4cm, align=center, font=\footnotesize, inner sep=6pt] {
+            \textbf{Integração completa:} a mesma plataforma \texttt{rm\_bot} e a mesma lei linearizada $M(\theta)^{-1}$ sustentaram com \textbf{zero colisões} todas as etapas do trabalho.
+        };
+    \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Referências}
+    \fontsize{6.6}{7.9}\selectfont
+    \begin{thebibliography}{99}\setlength{\itemsep}{2pt}
+        \bibitem{siegwart2011}
+        R.~Siegwart, I.~R.~Nourbakhsh e D.~Scaramuzza, \emph{Introduction to Autonomous Mobile Robots}, 2.~ed. MIT Press, 2011.
+
+        \bibitem{choset2005}
+        H.~Choset \emph{et al.}, \emph{Principles of Robot Motion: Theory, Algorithms, and Implementations}. MIT Press, 2005.
+
+        \bibitem{siciliano2009}
+        B.~Siciliano, L.~Sciavicco, L.~Villani e G.~Oriolo, \emph{Robotics: Modelling, Planning and Control}. Springer, 2009.
+
+        \bibitem{dandrea1995}
+        B.~d'Andréa-Novel, G.~Campion e G.~Bastin, ``Control of Nonholonomic Wheeled Mobile Robots by State Feedback Linearization,'' \emph{IJRR}, vol.~14, n.~6, pp.~543--559, 1995.
+
+        \bibitem{hart1968}
+        P.~E.~Hart, N.~J.~Nilsson e B.~Raphael, ``A Formal Basis for the Heuristic Determination of Minimum Cost Paths,'' \emph{IEEE Trans. Syst. Sci. Cybern.}, vol.~SSC-4, n.~2, pp.~100--107, 1968.
+
+        \bibitem{barraquand1991}
+        J.~Barraquand e J.-C.~Latombe, ``Robot Motion Planning: A Distributed Representation Approach,'' \emph{IJRR}, vol.~10, n.~6, pp.~628--649, 1991.
+
+        \bibitem{kamon1998}
+        I.~Kamon, E.~Rimon e E.~Rivlin, ``TangentBug: A Range-Sensor-Based Navigation Algorithm,'' \emph{IJRR}, vol.~17, n.~9, pp.~934--953, 1998.
+
+        \bibitem{borenstein1991}
+        J.~Borenstein e Y.~Koren, ``The Vector Field Histogram -- Fast Obstacle Avoidance for Mobile Robots,'' \emph{IEEE Trans. Robot. Autom.}, vol.~7, n.~3, pp.~278--288, 1991.
+
+        \bibitem{macenski2021}
+        S.~Macenski e I.~Jambrecic, ``SLAM Toolbox: SLAM for the dynamic world,'' \emph{JOSS}, vol.~6, n.~61, p.~2783, 2021.
+
+        \bibitem{macenski2022}
+        S.~Macenski \emph{et al.}, ``Robot Operating System 2: Design, architecture, and uses in the wild,'' \emph{Science Robotics}, vol.~7, n.~66, eabm6074, 2022.
+    \end{thebibliography}
+\end{frame}
+
+\end{document}

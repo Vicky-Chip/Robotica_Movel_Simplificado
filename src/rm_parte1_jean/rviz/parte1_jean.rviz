@@ -1,0 +1,51 @@
+Panels:
+  - Class: rviz_common/Displays
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Fixed Frame: odom
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Plane Cell Count: 20
+      Cell Size: 0.5
+    - Class: rviz_default_plugins/RobotModel
+      Name: RobotModel
+      Enabled: true
+      Description Topic:
+        Value: /robot_description
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: true
+    - Class: rviz_default_plugins/Path
+      Name: TrajetoriaReferencia
+      Enabled: true
+      Color: 255; 180; 0
+      Topic:
+        Value: /parte1_jean/reference_path
+    - Class: rviz_default_plugins/Path
+      Name: CaminhoRobo
+      Enabled: true
+      Color: 30; 144; 255
+      Topic:
+        Value: /parte1_jean/robot_path
+    - Class: rviz_default_plugins/Path
+      Name: CaminhoPontoDeslocadoD
+      Enabled: true
+      Color: 220; 40; 80
+      Topic:
+        Value: /parte1_jean/control_point_path
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 12.5
+      Pitch: 1.15
+      Yaw: 1.57
+      Focal Point:
+        X: 0.0
+        Y: 0.0
+        Z: 0.0
+Window Geometry:
+  Width: 1200
+  Height: 850
